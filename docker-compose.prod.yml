@@ -9,7 +9,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     networks:
-      - internal
+      - db_internal
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 10s
@@ -32,7 +32,8 @@ services:
       - private_uploads:/app/private_uploads
       - staticfiles_data:/app/staticfiles
     networks:
-      - internal
+      - app_internal
+      - db_internal
     read_only: false
     security_opt:
       - no-new-privileges:true
@@ -53,11 +54,16 @@ services:
     depends_on:
       - web
     networks:
-      - internal
+      - edge
+      - app_internal
 
 networks:
-  internal:
-    internal: false
+  edge:
+    driver: bridge
+  app_internal:
+    internal: true
+  db_internal:
+    internal: true
 
 volumes:
   postgres_data:

@@ -1,7 +1,13 @@
 import importlib
 import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
 
 from django.conf import settings
+from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import clear_url_caches, reverse
 
@@ -98,3 +104,96 @@ class AdminExposureTests(SimpleTestCase):
         finally:
             clear_url_caches()
             importlib.reload(config.urls)
+
+
+class ProductionSettingsFailClosedTests(SimpleTestCase):
+    _BASE_PROD_ENV = {
+        "DJANGO_SECRET_KEY": "prod-secret-key-at-least-32-chars-0123456789abcdef",
+        "DJANGO_ALLOWED_HOSTS": "vault.example.org",
+        "DJANGO_CSRF_TRUSTED_ORIGINS": "https://vault.example.org",
+        "DJANGO_FIELD_ENCRYPTION_KEY": "dedicated-fek-prod-key-at-least-16-chars",
+        "POSTGRES_DB": "family_finance",
+        "POSTGRES_USER": "family_finance",
+        "POSTGRES_PASSWORD": "StrongProdPgPassword!2026",
+        "POSTGRES_HOST": "postgres",
+        "POSTGRES_PORT": "5432",
+        "BACKUP_ENCRYPTION_PASSPHRASE": "StrongProdBackupPassphrase!2026",
+    }
+
+    def _import_prod(self, overrides: dict[str, str]) -> subprocess.CompletedProcess:
+        env = {**os.environ, **self._BASE_PROD_ENV, **overrides}
+        return subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "import config.settings.production as p; "
+                "print(p.ENABLE_DJANGO_ADMIN, p.ENFORCE_MANDATORY_MFA, "
+                "p.TRUST_PROXY_IP, p.STORAGES['staticfiles']['BACKEND'])",
+            ],
+            cwd=str(settings.BASE_DIR),
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+
+    def test_valid_production_env_loads_hardened_settings(self):
+        proc = self._import_prod({})
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("False True True", proc.stdout)
+        self.assertIn("ManifestStaticFilesStorage", proc.stdout)
+
+    def test_missing_or_invalid_required_prod_vars_fail_closed(self):
+        bad_cases = [
+            {"DJANGO_ALLOWED_HOSTS": ""},
+            {"DJANGO_ALLOWED_HOSTS": "*"},
+            {"DJANGO_CSRF_TRUSTED_ORIGINS": ""},
+            {"DJANGO_CSRF_TRUSTED_ORIGINS": "http://vault.example.org"},
+            {"DJANGO_FIELD_ENCRYPTION_KEY": ""},
+            {"DJANGO_FIELD_ENCRYPTION_KEY": "replace-with-key"},
+            {"DJANGO_FIELD_ENCRYPTION_KEY": self._BASE_PROD_ENV["DJANGO_SECRET_KEY"]},
+            {"DJANGO_SECRET_KEY": "replace-with-secret-at-least-32-chars"},
+            {"DJANGO_SECRET_KEY": "short"},
+            {"POSTGRES_PASSWORD": ""},
+            {"POSTGRES_PASSWORD": "replace-with-pg-password"},
+            {"BACKUP_ENCRYPTION_PASSPHRASE": ""},
+            {"BACKUP_ENCRYPTION_PASSPHRASE": "replace-with-backup"},
+        ]
+        for case in bad_cases:
+            proc = self._import_prod(case)
+            self.assertNotEqual(proc.returncode, 0, f"Expected fail for {case}")
+            self.assertIn("ImproperlyConfigured", proc.stderr)
+
+
+class StaticAndPwaVersioningTests(SimpleTestCase):
+    def test_service_worker_cache_name_hashed_and_excludes_private_data(self):
+        resp = self.client.get(reverse("service_worker"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp["Cache-Control"], "no-cache")
+        body = resp.content.decode("utf-8")
+        self.assertRegex(body, r'const CACHE_NAME = "ffv-shell-[0-9a-f]{12}";')
+        self.assertNotIn("/dashboard/", body)
+        self.assertNotIn("/expenses/", body)
+        self.assertNotIn("/reports/", body)
+
+    def test_manifest_static_files_storage_updates_sw_urls_and_cache_hash(self):
+        with tempfile.TemporaryDirectory() as tmp_static:
+            with override_settings(
+                STATIC_ROOT=tmp_static,
+                STORAGES={
+                    "default": {
+                        "BACKEND": "django.core.files.storage.FileSystemStorage"
+                    },
+                    "staticfiles": {
+                        "BACKEND": (
+                            "django.contrib.staticfiles.storage."
+                            "ManifestStaticFilesStorage"
+                        )
+                    },
+                },
+            ):
+                call_command("collectstatic", "--noinput", "--clear", verbosity=0)
+                sw_resp = self.client.get(reverse("service_worker"))
+                self.assertEqual(sw_resp.status_code, 200)
+                body = sw_resp.content.decode("utf-8")
+                self.assertRegex(body, r"/static/css/app\.[0-9a-f]+\.css")
+                self.assertTrue(re.search(r"/static/js/app\.[0-9a-f]+\.js", body))

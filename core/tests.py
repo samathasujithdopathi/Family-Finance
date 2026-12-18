@@ -1,3 +1,4 @@
+import importlib
 import io
 import os
 import subprocess
@@ -7,11 +8,18 @@ from pathlib import Path
 from unittest import mock
 
 from django.contrib.auth import get_user_model
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import ImproperlyConfigured, PermissionDenied
+from django.core.management import call_command
 from django.db import IntegrityError, transaction
 from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
 
-from .models import HouseholdMembership
+from .crypto import (
+    decrypt_secret,
+    encrypt_legacy_xor_secret,
+    encrypt_secret,
+    is_fernet_token,
+)
+from .models import HouseholdMembership, TOTPRecoveryCode, UserTOTPDevice
 from .security import get_client_ip
 from .services import MembershipError, add_household_member, bootstrap_household
 
@@ -240,3 +248,99 @@ class ClientIpAndBackupCipherTests(SimpleTestCase):
             check=True,
         )
         self.assertEqual(dec_proc.stdout, payload)
+
+
+class FernetCryptoAndRotationTests(TestCase):
+    @override_settings(
+        FIELD_ENCRYPTION_KEY="dedicated-primary-key-32-bytes-ok",
+        SECRET_KEY="unrelated-django-secret-key-value",
+    )
+    def test_fernet_roundtrip_and_no_secret_key_fallback(self):
+        token = encrypt_secret("JBSWY3DPEHPK3PXP")
+        self.assertTrue(is_fernet_token(token))
+        self.assertEqual(decrypt_secret(token), "JBSWY3DPEHPK3PXP")
+
+        # Tampering with token rejects decryption.
+        bad_token = token[:-4] + ("AAAA" if token[-4:] != "AAAA" else "BBBB")
+        with self.assertRaises(ValueError):
+            decrypt_secret(bad_token)
+
+        # Removing FIELD_ENCRYPTION_KEY fails closed without falling back to SECRET_KEY.
+        with override_settings(FIELD_ENCRYPTION_KEY=""):
+            with self.assertRaises(ImproperlyConfigured):
+                encrypt_secret("JBSWY3DPEHPK3PXP")
+            with self.assertRaises(ImproperlyConfigured):
+                decrypt_secret(token)
+
+    def test_legacy_xor_migration_preserves_devices_and_supports_rotation(self):
+        User = get_user_model()
+        owner = User.objects.create_user(
+            username="b2_owner",
+            password="Strong-Password-123",
+        )
+        member = User.objects.create_user(
+            username="b2_member",
+            password="Strong-Password-456",
+        )
+        old_fek = "legacy-explicit-fek-1234567890"
+        old_secret = "legacy-django-secret-key-fallback"
+        owner_secret = "JBSWY3DPEHPK3PXP"
+        member_secret = "KRSXG5CTMVRXEZLU"
+
+        owner_dev = UserTOTPDevice.objects.create(
+            user=owner,
+            encrypted_secret=encrypt_legacy_xor_secret(owner_secret, old_fek),
+            is_confirmed=True,
+        )
+        rec = TOTPRecoveryCode.objects.create(
+            device=owner_dev,
+            code_hash="pbkdf2_sha256$1$hash",
+        )
+        member_dev = UserTOTPDevice.objects.create(
+            user=member,
+            encrypted_secret=encrypt_legacy_xor_secret(member_secret, old_secret),
+            is_confirmed=True,
+        )
+
+        mig_mod = importlib.import_module(
+            "core.migrations.0003_migrate_totp_secrets_to_fernet"
+        )
+        from django.apps import apps as django_apps
+
+        with override_settings(FIELD_ENCRYPTION_KEY=old_fek, SECRET_KEY=old_secret):
+            mig_mod.migrate_totp_secrets_to_fernet(django_apps, None)
+
+        owner_dev.refresh_from_db()
+        member_dev.refresh_from_db()
+        self.assertTrue(owner_dev.is_confirmed)
+        self.assertTrue(member_dev.is_confirmed)
+        self.assertTrue(TOTPRecoveryCode.objects.filter(pk=rec.pk).exists())
+        self.assertTrue(is_fernet_token(owner_dev.encrypted_secret))
+        self.assertTrue(is_fernet_token(member_dev.encrypted_secret))
+
+        # Changing SECRET_KEY no longer affects decrypted secrets after migration.
+        with override_settings(
+            FIELD_ENCRYPTION_KEY=old_fek,
+            SECRET_KEY="completely-rotated-django-secret",
+        ):
+            self.assertEqual(decrypt_secret(owner_dev.encrypted_secret), owner_secret)
+            self.assertEqual(decrypt_secret(member_dev.encrypted_secret), member_secret)
+
+        # MultiFernet rotation: set new,old -> rotate -> remove old key.
+        new_fek = "rotated-primary-fek-9876543210"
+        with override_settings(FIELD_ENCRYPTION_KEY=f"{new_fek},{old_fek}"):
+            self.assertEqual(decrypt_secret(owner_dev.encrypted_secret), owner_secret)
+            out = io.StringIO()
+            call_command("rotate_encryption_keys", stdout=out)
+            self.assertIn("2 re-encrypted", out.getvalue())
+
+            # Second run is idempotent.
+            out2 = io.StringIO()
+            call_command("rotate_encryption_keys", stdout=out2)
+            self.assertIn("0 re-encrypted", out2.getvalue())
+
+        owner_dev.refresh_from_db()
+        member_dev.refresh_from_db()
+        with override_settings(FIELD_ENCRYPTION_KEY=new_fek):
+            self.assertEqual(decrypt_secret(owner_dev.encrypted_secret), owner_secret)
+            self.assertEqual(decrypt_secret(member_dev.encrypted_secret), member_secret)

@@ -1,4 +1,5 @@
 import base64
+import binascii
 import hashlib
 import hmac
 import os
@@ -6,19 +7,101 @@ import secrets
 import struct
 import time
 
+from cryptography.fernet import Fernet, InvalidToken, MultiFernet
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
+
+FERNET_PREFIX = "fernet:v1:"
+_HKDF_SALT = b"ffv-field-encryption-v1"
+_HKDF_INFO = b"totp-fernet-key"
 
 
-def _derive_encryption_keys() -> tuple[bytes, bytes]:
-    raw = (getattr(settings, "FIELD_ENCRYPTION_KEY", "") or settings.SECRET_KEY).encode(
-        "utf-8"
+def is_fernet_token(token: str) -> bool:
+    return (token or "").startswith(FERNET_PREFIX)
+
+
+def _configured_key_items() -> list[str]:
+    raw = (getattr(settings, "FIELD_ENCRYPTION_KEY", "") or "").strip()
+    items = [part.strip() for part in raw.split(",") if part.strip()]
+    if not items:
+        raise ImproperlyConfigured(
+            "DJANGO_FIELD_ENCRYPTION_KEY must be configured; "
+            "falling back to DJANGO_SECRET_KEY is disabled."
+        )
+    return items
+
+
+def _derive_fernet_for_material(secret_material: str) -> Fernet:
+    hkdf = HKDF(
+        algorithm=hashes.SHA256(),
+        length=32,
+        salt=_HKDF_SALT,
+        info=_HKDF_INFO,
     )
+    key_bytes = hkdf.derive(secret_material.encode("utf-8"))
+    return Fernet(base64.urlsafe_b64encode(key_bytes))
+
+
+def _get_fernets() -> list[Fernet]:
+    return [_derive_fernet_for_material(item) for item in _configured_key_items()]
+
+
+def _get_multifernet() -> MultiFernet:
+    return MultiFernet(_get_fernets())
+
+
+def encrypt_secret(plaintext: str) -> str:
+    """Encrypt and authenticate a short secret using configured Fernet keys."""
+    token = _get_multifernet().encrypt(plaintext.encode("utf-8")).decode("ascii")
+    return f"{FERNET_PREFIX}{token}"
+
+
+def decrypt_secret(token: str) -> str:
+    """Verify and decrypt a Fernet-protected secret using configured keys only."""
+    mf = _get_multifernet()
+    if not token or not is_fernet_token(token):
+        raise ValueError("Invalid or unmigrated encrypted secret token format.")
+    raw_token = token[len(FERNET_PREFIX) :].encode("ascii")
+    try:
+        return mf.decrypt(raw_token).decode("utf-8")
+    except InvalidToken as exc:
+        raise ValueError("Encrypted secret authentication failed.") from exc
+
+
+def rotate_secret(token: str) -> tuple[str, bool]:
+    """
+    Re-encrypt an active Fernet token under the primary key if rotated.
+
+    Returns (possibly_updated_token, was_rotated).
+    """
+    fernets = _get_fernets()
+    if not token or not is_fernet_token(token):
+        raise ValueError("Invalid encrypted secret token format.")
+    raw_token = token[len(FERNET_PREFIX) :].encode("ascii")
+    try:
+        fernets[0].decrypt(raw_token)
+        return token, False
+    except InvalidToken:
+        pass
+    try:
+        rotated = MultiFernet(fernets).rotate(raw_token).decode("ascii")
+    except InvalidToken as exc:
+        raise ValueError(
+            "Unable to rotate secret; none of the configured keys match."
+        ) from exc
+    return f"{FERNET_PREFIX}{rotated}", True
+
+
+def _derive_legacy_xor_keys(raw_material: str) -> tuple[bytes, bytes]:
+    raw = raw_material.encode("utf-8")
     enc_key = hashlib.sha256(b"ffv-enc:" + raw).digest()
     mac_key = hashlib.sha256(b"ffv-mac:" + raw).digest()
     return enc_key, mac_key
 
 
-def _keystream(enc_key: bytes, nonce: bytes, length: int) -> bytes:
+def _legacy_xor_keystream(enc_key: bytes, nonce: bytes, length: int) -> bytes:
     blocks: list[bytes] = []
     counter = 0
     while sum(len(b) for b in blocks) < length:
@@ -29,30 +112,43 @@ def _keystream(enc_key: bytes, nonce: bytes, length: int) -> bytes:
     return b"".join(blocks)[:length]
 
 
-def encrypt_secret(plaintext: str) -> str:
-    """Encrypt and MAC-authenticate a short secret at rest using app key material."""
-    enc_key, mac_key = _derive_encryption_keys()
+def encrypt_legacy_xor_secret(plaintext: str, key_material: str) -> str:
+    """Legacy XOR+HMAC secret encoder retained only for reversible migrations/tests."""
+    enc_key, mac_key = _derive_legacy_xor_keys(key_material)
     nonce = os.urandom(16)
     data = plaintext.encode("utf-8")
-    stream = _keystream(enc_key, nonce, len(data))
+    stream = _legacy_xor_keystream(enc_key, nonce, len(data))
     cipher = bytes(a ^ b for a, b in zip(data, stream))
     tag = hmac.new(mac_key, nonce + cipher, hashlib.sha256).digest()
     return base64.urlsafe_b64encode(nonce + tag + cipher).decode("ascii")
 
 
-def decrypt_secret(token: str) -> str:
-    """Verify MAC and decrypt a stored secret."""
-    enc_key, mac_key = _derive_encryption_keys()
-    raw = base64.urlsafe_b64decode(token.encode("ascii"))
+def decrypt_legacy_xor_secret(token: str, candidate_materials: list[str]) -> str:
+    """Decrypt pre-B2 legacy XOR+HMAC tokens using explicit candidate keys."""
+    try:
+        raw = base64.urlsafe_b64decode(token.encode("ascii"))
+    except (ValueError, binascii.Error) as exc:
+        raise ValueError("Invalid legacy encrypted secret encoding.") from exc
     if len(raw) < 48:
-        raise ValueError("Invalid encrypted secret token.")
+        raise ValueError("Invalid legacy encrypted secret length.")
     nonce, tag, cipher = raw[:16], raw[16:48], raw[48:]
-    expected_tag = hmac.new(mac_key, nonce + cipher, hashlib.sha256).digest()
-    if not hmac.compare_digest(tag, expected_tag):
-        raise ValueError("Secret authentication tag mismatch.")
-    stream = _keystream(enc_key, nonce, len(cipher))
-    plain = bytes(a ^ b for a, b in zip(cipher, stream))
-    return plain.decode("utf-8")
+
+    seen: set[str] = set()
+    for material in candidate_materials:
+        cand = (material or "").strip()
+        if not cand or cand in seen:
+            continue
+        seen.add(cand)
+        enc_key, mac_key = _derive_legacy_xor_keys(cand)
+        expected_tag = hmac.new(mac_key, nonce + cipher, hashlib.sha256).digest()
+        if hmac.compare_digest(tag, expected_tag):
+            stream = _legacy_xor_keystream(enc_key, nonce, len(cipher))
+            plain = bytes(a ^ b for a, b in zip(cipher, stream))
+            return plain.decode("utf-8")
+
+    raise ValueError(
+        "Legacy secret authentication tag mismatch for all candidate keys."
+    )
 
 
 def generate_totp_secret() -> str:

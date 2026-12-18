@@ -15,7 +15,9 @@ Including another URLconf
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 
+import hashlib
 import json
+from pathlib import Path
 
 from django.conf import settings
 from django.contrib import admin
@@ -75,17 +77,34 @@ def offline_view(request):
     return render(request, "offline.html")
 
 
+def _compute_shell_cache_version(asset_list: list[str]) -> str:
+    hasher = hashlib.sha256()
+    hasher.update(json.dumps(asset_list).encode("utf-8"))
+    for rel_path in (
+        "static/css/app.css",
+        "static/js/app.js",
+        "static/icons/icon-192.png",
+        "static/icons/icon-512.png",
+        "templates/offline.html",
+    ):
+        file_path = Path(settings.BASE_DIR) / rel_path
+        if file_path.is_file():
+            hasher.update(rel_path.encode("utf-8"))
+            hasher.update(file_path.read_bytes())
+    return f"ffv-shell-{hasher.hexdigest()[:12]}"
+
+
 def service_worker_view(request):
-    assets = json.dumps(
-        [
-            static("css/app.css"),
-            static("js/app.js"),
-            static("icons/icon-192.png"),
-            static("icons/icon-512.png"),
-            "/offline/",
-        ]
-    )
-    sw_code = f"""const CACHE_NAME = "ffv-shell-v2";
+    asset_list = [
+        static("css/app.css"),
+        static("js/app.js"),
+        static("icons/icon-192.png"),
+        static("icons/icon-512.png"),
+        "/offline/",
+    ]
+    assets = json.dumps(asset_list)
+    cache_name = _compute_shell_cache_version(asset_list)
+    sw_code = f"""const CACHE_NAME = "{cache_name}";
 const SHELL_ASSETS = {assets};
 
 self.addEventListener("install", (event) => {{
