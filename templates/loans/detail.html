@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+{% block title %}{{ loan.name }} — Loans — Family Finance Vault{% endblock %}
+{% block content %}
+<section aria-labelledby="loan-detail-heading">
+    <h1 id="loan-detail-heading">{{ loan.name }}</h1>
+    <div class="actions-row">
+        <a href="{% url 'loan_edit' loan.pk %}">Edit loan</a>
+        <a href="{% url 'emi_calendar' %}">EMI calendar</a>
+        <a href="{% url 'loan_list' %}">All loans</a>
+    </div>
+
+    <div class="card">
+        <dl>
+            <dt>Lender / Type</dt>
+            <dd>{{ loan.lender_name|default:"—" }} · {{ loan.get_loan_type_display }}</dd>
+            <dt>Original principal</dt>
+            <dd>₹{{ loan.original_principal }}</dd>
+            <dt>Current outstanding principal</dt>
+            <dd><strong>₹{{ loan.current_outstanding_principal }}</strong></dd>
+            <dt>Interest rate</dt>
+            <dd>{% if loan.annual_interest_rate is not None %}{{ loan.annual_interest_rate }}% ({{ loan.get_interest_rate_type_display }}){% else %}Unknown{% endif %}</dd>
+            <dt>Start date / Tenure / Due day</dt>
+            <dd>{{ loan.start_date }} · {{ loan.tenure_months|default:"—" }} months · Day {{ loan.due_day }}</dd>
+            <dt>EMI amount / Next due</dt>
+            <dd>₹{{ loan.emi_amount }} · {{ loan.next_due_date|default:"—" }}</dd>
+            <dt>Total recorded payments</dt>
+            <dd>₹{{ total_paid }}</dd>
+            <dt>Status</dt>
+            <dd>{{ loan.get_status_display }}</dd>
+        </dl>
+    </div>
+
+    <div class="card">
+        <h2>Record EMI payment or partial prepayment</h2>
+        <p class="muted">Enter principal/interest splits only when known from your lender; never fabricated automatically.</p>
+        <form method="post" action="{% url 'loan_record_payment' loan.pk %}">
+            {% csrf_token %}
+            {{ payment_form.as_p }}
+            <button type="submit">Record payment</button>
+        </form>
+    </div>
+
+    <div class="card">
+        <h2>Manual reconciliation against lender statement</h2>
+        <form method="post" action="{% url 'loan_record_snapshot' loan.pk %}">
+            {% csrf_token %}
+            {{ snapshot_form.as_p }}
+            <button type="submit">Save balance snapshot</button>
+        </form>
+        {% if snapshots %}
+        <h3>Outstanding balance history</h3>
+        <ul>
+            {% for snap in snapshots %}
+            <li>{{ snap.snapshot_date }} — <strong>₹{{ snap.outstanding_principal }}</strong> ({{ snap.source_note }}, by {{ snap.created_by.username }})</li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+    </div>
+
+    <div class="card">
+        <h2>Generate or update future EMI schedule</h2>
+        <p class="muted">Existing paid or partially paid installments are preserved. If reducing-balance split estimation is enabled, interest is computed using monthly compounding (annual_rate / 1200).</p>
+        <form method="post" action="{% url 'loan_generate_schedule' loan.pk %}">
+            {% csrf_token %}
+            {{ schedule_form.as_p }}
+            <button type="submit">Generate future schedule</button>
+        </form>
+    </div>
+
+    <h2>Installment schedule</h2>
+    {% if installments %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Due date</th>
+                    <th class="num">Expected</th>
+                    <th class="num">Principal</th>
+                    <th class="num">Interest</th>
+                    <th class="num">Paid</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for inst in installments %}
+                <tr>
+                    <td>{{ inst.installment_number }}</td>
+                    <td>{{ inst.due_date }}</td>
+                    <td class="num">₹{{ inst.expected_amount }}</td>
+                    <td class="num">{% if inst.principal_component is not None %}₹{{ inst.principal_component }}{% else %}—{% endif %}</td>
+                    <td class="num">{% if inst.interest_component is not None %}₹{{ inst.interest_component }}{% else %}—{% endif %}</td>
+                    <td class="num">₹{{ inst.amount_paid }}</td>
+                    <td>{{ inst.effective_status }}</td>
+                    <td>
+                        {% if inst.amount_paid == 0 and inst.status != "PAID" and inst.status != "PARTIAL" %}
+                        <a href="{% url 'installment_edit' inst.pk %}">Edit</a>
+                        {% else %}
+                        Preserved
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p>No installments scheduled yet.</p>
+    {% endif %}
+
+    <h2>Payment history</h2>
+    {% if payments %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th class="num">Amount</th>
+                    <th class="num">Principal</th>
+                    <th class="num">Interest</th>
+                    <th>Type</th>
+                    <th>Account</th>
+                    <th>Status / Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for pay in payments %}
+                <tr>
+                    <td>{{ pay.payment_date }}</td>
+                    <td class="num">₹{{ pay.amount }}</td>
+                    <td class="num">{% if pay.principal_paid is not None %}₹{{ pay.principal_paid }}{% else %}—{% endif %}</td>
+                    <td class="num">{% if pay.interest_paid is not None %}₹{{ pay.interest_paid }}{% else %}—{% endif %}</td>
+                    <td>{% if pay.is_prepayment %}Prepayment{% else %}EMI{% endif %}</td>
+                    <td>{{ pay.source_account.name|default:"—" }}</td>
+                    <td>
+                        {% if pay.is_void %}
+                        Voided ({{ pay.void_reason }})
+                        {% else %}
+                        <a href="{% url 'loan_payment_void' pay.pk %}">Void</a>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p>No loan payments recorded yet.</p>
+    {% endif %}
+
+    <div class="card">
+        <h2>Early repayment calculator</h2>
+        <p class="muted">Illustration only using standard monthly reducing-balance compounding (monthly_rate = annual_rate / 1200). Does not modify loan records.</p>
+        <form method="get">
+            <input type="hidden" name="simulate" value="1">
+            {{ sim_form.as_p }}
+            <button type="submit">Calculate savings</button>
+        </form>
+        {% if projection %}
+        <dl>
+            <dt>Methodology</dt>
+            <dd>{{ projection.methodology }}</dd>
+            <dt>Baseline tenure / interest</dt>
+            <dd>{{ projection.baseline_months }} months · ₹{{ projection.baseline_total_interest }}</dd>
+            <dt>Accelerated tenure / interest</dt>
+            <dd>{{ projection.accelerated_months }} months · ₹{{ projection.accelerated_total_interest }}</dd>
+            <dt>Savings</dt>
+            <dd><strong>{{ projection.months_saved }} months saved · ₹{{ projection.interest_saved }} interest saved</strong></dd>
+        </dl>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}

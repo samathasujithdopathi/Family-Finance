@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}EMI calendar — Family Finance Vault{% endblock %}
+{% block content %}
+<section aria-labelledby="calendar-heading">
+    <h1 id="calendar-heading">EMI calendar ({{ selected_month }})</h1>
+    <form method="get" class="actions-row">
+        <label for="month">Month</label>
+        <input id="month" name="month" type="month" value="{{ selected_month }}">
+        <button type="submit">View month</button>
+    </form>
+    <div class="card">
+        <p><strong>Scheduled EMIs for {{ selected_month }}:</strong> ₹{{ due_total }} · <strong>Paid:</strong> ₹{{ paid_total }}</p>
+    </div>
+    {% if overdue_installments %}
+    <h2>Overdue prior installments</h2>
+    <ul>
+        {% for inst in overdue_installments %}
+        <li><a href="{% url 'loan_detail' inst.loan_id %}">{{ inst.due_date }} — {{ inst.loan.name }} #{{ inst.installment_number }}: ₹{{ inst.remaining_amount }} remaining</a></li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+    <h2>Due in {{ selected_month }}</h2>
+    {% if installments %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Due date</th>
+                    <th>Loan</th>
+                    <th class="num">Expected</th>
+                    <th class="num">Paid</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for inst in installments %}
+                <tr>
+                    <td>{{ inst.due_date }}</td>
+                    <td><a href="{% url 'loan_detail' inst.loan_id %}">{{ inst.loan.name }} (#{{ inst.installment_number }})</a></td>
+                    <td class="num">₹{{ inst.expected_amount }}</td>
+                    <td class="num">₹{{ inst.amount_paid }}</td>
+                    <td>{{ inst.effective_status }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p>No EMI installments due in {{ selected_month }}.</p>
+    {% endif %}
+</section>
+{% endblock %}

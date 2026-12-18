@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Loans &amp; EMIs — Family Finance Vault{% endblock %}
+{% block content %}
+<section aria-labelledby="loans-heading">
+    <h1 id="loans-heading">Loans &amp; EMIs</h1>
+    <div class="card">
+        <p><strong>Active loan principal outstanding:</strong> ₹{{ total_outstanding }}</p>
+        <p><strong>Total scheduled monthly EMI (active loans):</strong> ₹{{ total_emi_commitment }}</p>
+        <p class="muted">EMI payments are debt outflows separate from ordinary discretionary expenses.</p>
+    </div>
+    <div class="actions-row">
+        <a href="{% url 'loan_add' %}">Add loan</a>
+        <a href="{% url 'emi_calendar' %}">Upcoming EMI calendar</a>
+    </div>
+    {% if loans %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Loan</th>
+                    <th>Type</th>
+                    <th>Rate</th>
+                    <th class="num">Original</th>
+                    <th class="num">Outstanding</th>
+                    <th class="num">EMI</th>
+                    <th>Next due</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for loan in loans %}
+                <tr>
+                    <td><a href="{% url 'loan_detail' loan.pk %}">{{ loan.name }}</a>{% if loan.lender_name %} <small class="muted">({{ loan.lender_name }})</small>{% endif %}</td>
+                    <td>{{ loan.get_loan_type_display }}</td>
+                    <td>{% if loan.annual_interest_rate is not None %}{{ loan.annual_interest_rate }}% ({{ loan.get_interest_rate_type_display }}){% else %}{{ loan.get_interest_rate_type_display }}{% endif %}</td>
+                    <td class="num">₹{{ loan.original_principal }}</td>
+                    <td class="num"><strong>₹{{ loan.current_outstanding_principal }}</strong></td>
+                    <td class="num">₹{{ loan.emi_amount }}</td>
+                    <td>{{ loan.next_due_date|default:"—" }}</td>
+                    <td>{{ loan.get_status_display }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p>No loans recorded yet.</p>
+    {% endif %}
+</section>
+{% endblock %}

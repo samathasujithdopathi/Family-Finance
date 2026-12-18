@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Edit installment — Family Finance Vault{% endblock %}
+{% block content %}
+<section aria-labelledby="inst-heading">
+    <h1 id="inst-heading">Edit installment #{{ installment.installment_number }} ({{ installment.loan.name }})</h1>
+    <form method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <div class="actions-row">
+            <button type="submit">Save installment</button>
+            <a href="{% url 'loan_detail' installment.loan_id %}">Cancel</a>
+        </div>
+    </form>
+</section>
+{% endblock %}

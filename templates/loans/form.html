@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}{% if loan %}Edit loan{% else %}Add loan{% endif %} — Family Finance Vault{% endblock %}
+{% block content %}
+<section aria-labelledby="loan-form-heading">
+    <h1 id="loan-form-heading">{% if loan %}Edit loan: {{ loan.name }}{% else %}Add loan{% endif %}</h1>
+    <form method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <div class="actions-row">
+            <button type="submit">Save loan</button>
+            <a href="{% if loan %}{% url 'loan_detail' loan.pk %}{% else %}{% url 'loan_list' %}{% endif %}">Cancel</a>
+        </div>
+    </form>
+</section>
+{% endblock %}

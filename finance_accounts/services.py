@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
+from django.apps import apps
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import F, Sum
@@ -50,6 +51,8 @@ class AccountBalanceSummary:
     cash_bank_expense_total: Decimal
     adjustment_total: Decimal
     tracked_balance: Decimal
+    other_inflow_total: Decimal = ZERO_INR
+    other_outflow_total: Decimal = ZERO_INR
 
 
 @dataclass(frozen=True)
@@ -284,7 +287,39 @@ def _aggregate_account_movements(
         for row in adjustment_qs.values("account_id").annotate(total=Sum("amount"))
         if row["total"] is not None
     }
-    return income_by_account, expense_by_account, adjustment_by_account
+
+    other_inflow_by_account: dict[int, Decimal] = {}
+    other_outflow_by_account: dict[int, Decimal] = {}
+
+    if apps.is_installed("loans"):
+        LoanPayment = apps.get_model("loans", "LoanPayment")
+        loan_pay_qs = LoanPayment.objects.filter(
+            household=household,
+            is_void=False,
+            source_account__isnull=False,
+            payment_date__gte=F("source_account__opening_balance_date"),
+        )
+        if account is not None:
+            loan_pay_qs = loan_pay_qs.filter(source_account=account)
+        if as_of_date is not None:
+            loan_pay_qs = loan_pay_qs.filter(payment_date__lte=as_of_date)
+        for row in loan_pay_qs.values("source_account_id").annotate(
+            total=Sum("amount")
+        ):
+            if row["total"] is not None:
+                acct_id = row["source_account_id"]
+                other_outflow_by_account[acct_id] = quantize_inr(
+                    other_outflow_by_account.get(acct_id, ZERO_INR)
+                    + quantize_inr(row["total"])
+                )
+
+    return (
+        income_by_account,
+        expense_by_account,
+        adjustment_by_account,
+        other_inflow_by_account,
+        other_outflow_by_account,
+    )
 
 
 def _build_account_summary(
@@ -292,6 +327,8 @@ def _build_account_summary(
     income_by_account: dict[int, Decimal],
     expense_by_account: dict[int, Decimal],
     adjustment_by_account: dict[int, Decimal],
+    other_inflow_by_account: dict[int, Decimal],
+    other_outflow_by_account: dict[int, Decimal],
     *,
     as_of_date: date | None = None,
 ) -> AccountBalanceSummary:
@@ -309,8 +346,15 @@ def _build_account_summary(
     income_total = income_by_account.get(account.pk, ZERO_INR)
     expense_total = expense_by_account.get(account.pk, ZERO_INR)
     adjustment_total = adjustment_by_account.get(account.pk, ZERO_INR)
+    other_inflow_total = other_inflow_by_account.get(account.pk, ZERO_INR)
+    other_outflow_total = other_outflow_by_account.get(account.pk, ZERO_INR)
     tracked_balance = quantize_inr(
-        opening + income_total - expense_total + adjustment_total
+        opening
+        + income_total
+        + other_inflow_total
+        - expense_total
+        - other_outflow_total
+        + adjustment_total
     )
     return AccountBalanceSummary(
         account=account,
@@ -319,6 +363,8 @@ def _build_account_summary(
         cash_bank_expense_total=expense_total,
         adjustment_total=adjustment_total,
         tracked_balance=tracked_balance,
+        other_inflow_total=other_inflow_total,
+        other_outflow_total=other_outflow_total,
     )
 
 
@@ -330,11 +376,18 @@ def calculate_account_balance(
 
         opening_balance
         + non-void income received into account (on/after opening_balance_date)
-        - non-void cash/bank expenses paid from account (excluding CREDIT_CARD,
-          on/after opening_balance_date)
+        + non-void investment cash inflows (on/after opening_balance_date)
+        - non-void cash/bank expenses paid from account (excluding CREDIT_CARD)
+        - non-void loan/card/investment cash outflows from account
         + balance adjustments (on/after opening_balance_date)
     """
-    income_map, expense_map, adjustment_map = _aggregate_account_movements(
+    (
+        income_map,
+        expense_map,
+        adjustment_map,
+        other_inflow_map,
+        other_outflow_map,
+    ) = _aggregate_account_movements(
         account.household,
         account=account,
         as_of_date=as_of_date,
@@ -344,6 +397,8 @@ def calculate_account_balance(
         income_map,
         expense_map,
         adjustment_map,
+        other_inflow_map,
+        other_outflow_map,
         as_of_date=as_of_date,
     )
 
@@ -357,7 +412,13 @@ def calculate_household_cash_summary(
             "-is_active", "name"
         )
     )
-    income_map, expense_map, adjustment_map = _aggregate_account_movements(
+    (
+        income_map,
+        expense_map,
+        adjustment_map,
+        other_inflow_map,
+        other_outflow_map,
+    ) = _aggregate_account_movements(
         household,
         as_of_date=as_of_date,
     )
@@ -367,6 +428,8 @@ def calculate_household_cash_summary(
             income_map,
             expense_map,
             adjustment_map,
+            other_inflow_map,
+            other_outflow_map,
             as_of_date=as_of_date,
         )
         for account in accounts
