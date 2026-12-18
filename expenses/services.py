@@ -7,7 +7,7 @@ from django.db.models import Sum
 
 from core.dates import month_bounds, parse_date_param, parse_month_param
 from core.models import AuditEvent, HouseholdMembership
-from core.uploads import store_private_receipt
+from core.uploads import delete_unreferenced_receipt, store_private_receipt
 from finance_accounts.services import ZERO_INR, quantize_inr
 
 from .models import BudgetCategoryLimit, ExpenseEntry, MonthlyBudget
@@ -37,6 +37,7 @@ def save_expense_entry(
 
     entry = form.save(commit=False)
     entry.household = household
+    old_receipt_path = instance.receipt_file_path if not is_new else ""
     if is_new:
         entry.created_by = actor
     else:
@@ -49,6 +50,15 @@ def save_expense_entry(
         )
     entry.full_clean()
     entry.save()
+
+    if old_receipt_path and old_receipt_path != entry.receipt_file_path:
+        hh_id = household.id
+        obsolete_path = old_receipt_path
+        transaction.on_commit(
+            lambda: delete_unreferenced_receipt(
+                household_id=hh_id, relative_path=obsolete_path
+            )
+        )
 
     AuditEvent.objects.create(
         household=household,

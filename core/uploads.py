@@ -2,6 +2,7 @@ import os
 import uuid
 from pathlib import Path
 
+from django.apps import apps
 from django.conf import settings
 from django.core.exceptions import ValidationError
 
@@ -62,3 +63,28 @@ def resolve_private_upload_path(relative_path: str) -> Path | None:
     if base_root not in candidate.parents or not candidate.is_file():
         return None
     return candidate
+
+
+def delete_unreferenced_receipt(*, household_id: int, relative_path: str) -> bool:
+    """
+    Delete an obsolete private receipt file ONLY if no ExpenseEntry references it.
+
+    Intended to run inside transaction.on_commit after a successful replacement so
+    validation rollbacks and historically referenced receipts are never deleted.
+    """
+    normalized = (relative_path or "").strip()
+    if not normalized or not normalized.startswith(f"household_{household_id}/"):
+        return False
+
+    ExpenseEntry = apps.get_model("expenses", "ExpenseEntry")
+    if ExpenseEntry.objects.filter(receipt_file_path=normalized).exists():
+        return False
+
+    resolved = resolve_private_upload_path(normalized)
+    if resolved is None:
+        return False
+    try:
+        resolved.unlink(missing_ok=True)
+        return True
+    except OSError:
+        return False

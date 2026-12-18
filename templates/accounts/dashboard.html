@@ -49,7 +49,8 @@
             <dt>Budget remaining</dt>
             <dd>
                 {% if summary.has_budget %}
-                <a href="{% url 'budget_detail' %}?month={{ selected_month }}">₹{{ summary.budget_remaining }}</a> <small class="muted">(of ₹{{ summary.budget_planned }} planned · {{ summary.budget_status }})</small>
+                <a href="{% url 'budget_detail' %}?month={{ selected_month }}">₹{{ summary.budget_remaining }}</a>
+                <small class="muted">(of ₹{{ summary.budget_planned }} planned · {{ summary.budget_status }}{% if summary.budget_is_partial %} · {{ summary.budget_budgeted_months }}/{{ summary.budget_total_months }} months budgeted{% endif %}{% if summary.budget_unbudgeted_expenses > 0 %}; ₹{{ summary.budget_unbudgeted_expenses }} unbudgeted month expenses excluded{% endif %})</small>
                 {% else %}
                 <a href="{% url 'budget_edit' %}?month={{ selected_month }}">No budget configured for {{ period.label }}</a>
                 {% endif %}

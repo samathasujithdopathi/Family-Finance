@@ -1,13 +1,16 @@
+import tempfile
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
 from core.models import AuditEvent, Household, HouseholdMembership
 from core.services import add_household_member, bootstrap_household
+from core.uploads import resolve_private_upload_path
 from finance_accounts.models import Category, FinancialAccount
 from finance_accounts.services import (
     calculate_account_balance,
@@ -260,6 +263,105 @@ class ExpenseTests(TestCase):
         csrf_client = Client(enforce_csrf_checks=True)
         csrf_client.force_login(self.owner)
         self.assertEqual(csrf_client.post(reverse("expense_add"), {}).status_code, 403)
+
+    def test_replacing_receipt_cleans_up_unreferenced_old_file_only_after_commit(self):
+        with tempfile.TemporaryDirectory() as tmp_uploads:
+            with override_settings(PRIVATE_UPLOAD_ROOT=Path(tmp_uploads)):
+                self.client.force_login(self.owner)
+                png_1 = SimpleUploadedFile(
+                    "r1.png", b"\x89PNG\r\n\x1a\nOLD", content_type="image/png"
+                )
+                self.client.post(
+                    reverse("expense_add"),
+                    {
+                        "transaction_date": "2026-06-10",
+                        "amount": "250.00",
+                        "category": self.groceries.pk,
+                        "payment_method": ExpenseEntry.PaymentMethod.CASH,
+                        "account": self.bank.pk,
+                        "receipt_upload": png_1,
+                    },
+                )
+                entry = ExpenseEntry.objects.get(
+                    household=self.household, amount="250.00"
+                )
+                old_rel = entry.receipt_file_path
+                old_abs = resolve_private_upload_path(old_rel)
+                self.assertIsNotNone(old_abs)
+
+                # Validation failure on edit must keep old receipt intact.
+                bad_file = SimpleUploadedFile(
+                    "bad.txt", b"not-a-receipt", content_type="text/plain"
+                )
+                bad_resp = self.client.post(
+                    reverse("expense_edit", args=[entry.pk]),
+                    {
+                        "transaction_date": "2026-06-10",
+                        "amount": "250.00",
+                        "category": self.groceries.pk,
+                        "payment_method": ExpenseEntry.PaymentMethod.CASH,
+                        "account": self.bank.pk,
+                        "receipt_upload": bad_file,
+                    },
+                )
+                self.assertEqual(bad_resp.status_code, 200)
+                self.assertTrue(old_abs.exists())
+
+                # Valid PDF replacement removes unreferenced old receipt on commit.
+                pdf_2 = SimpleUploadedFile(
+                    "r2.pdf", b"%PDF-1.4\nNEW", content_type="application/pdf"
+                )
+                with self.captureOnCommitCallbacks(execute=True):
+                    ok_resp = self.client.post(
+                        reverse("expense_edit", args=[entry.pk]),
+                        {
+                            "transaction_date": "2026-06-10",
+                            "amount": "275.00",
+                            "category": self.groceries.pk,
+                            "payment_method": ExpenseEntry.PaymentMethod.CASH,
+                            "account": self.bank.pk,
+                            "receipt_upload": pdf_2,
+                        },
+                    )
+                self.assertEqual(ok_resp.status_code, 302)
+                entry.refresh_from_db()
+                self.assertFalse(old_abs.exists())
+                new_abs = resolve_private_upload_path(entry.receipt_file_path)
+                self.assertIsNotNone(new_abs)
+                self.assertTrue(new_abs.exists())
+
+                # Historically referenced receipt shared by another (even voided) entry
+                # must NOT be removed when one entry replaces its path.
+                shared_rel = entry.receipt_file_path
+                voided_clone = ExpenseEntry.objects.create(
+                    household=self.household,
+                    transaction_date=date(2026, 6, 11),
+                    amount=Decimal("99.00"),
+                    category=self.groceries,
+                    account=self.bank,
+                    payment_method=ExpenseEntry.PaymentMethod.CASH,
+                    receipt_file_path=shared_rel,
+                    is_void=True,
+                    void_reason="Historical copy",
+                    created_by=self.owner,
+                )
+                self.assertTrue(voided_clone.is_void)
+                png_3 = SimpleUploadedFile(
+                    "r3.png", b"\x89PNG\r\n\x1a\nTHIRD", content_type="image/png"
+                )
+                with self.captureOnCommitCallbacks(execute=True):
+                    self.client.post(
+                        reverse("expense_edit", args=[entry.pk]),
+                        {
+                            "transaction_date": "2026-06-10",
+                            "amount": "275.00",
+                            "category": self.groceries.pk,
+                            "payment_method": ExpenseEntry.PaymentMethod.CASH,
+                            "account": self.bank.pk,
+                            "receipt_upload": png_3,
+                        },
+                    )
+                self.assertTrue(new_abs.exists())
 
 
 class MonthlyBudgetTests(TestCase):

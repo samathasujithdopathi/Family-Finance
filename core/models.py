@@ -37,11 +37,20 @@ class HouseholdMembership(models.Model):
 
     class Meta:
         constraints = [
+            models.CheckConstraint(
+                condition=Q(role__in=["OWNER", "MEMBER"]),
+                name="household_membership_role_valid",
+            ),
             models.UniqueConstraint(
                 fields=("household", "role"),
                 condition=Q(is_active=True, role="OWNER"),
                 name="one_active_owner_per_household",
-            )
+            ),
+            models.UniqueConstraint(
+                fields=("household", "role"),
+                condition=Q(is_active=True, role="MEMBER"),
+                name="one_active_member_per_household",
+            ),
         ]
 
     def __str__(self):

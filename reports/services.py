@@ -8,15 +8,24 @@ from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.utils import timezone
 
 from cards.models import CardPayment, CardStatement, CreditCard
 from cards.services import calculate_card_balance, compute_cycle_dates
-from core.dates import clamp_due_date, month_bounds, parse_date_param
+from core.dates import (
+    clamp_due_date,
+    month_bounds,
+    parse_date_param,
+)
 from core.models import AuditEvent
 from expenses.models import BudgetCategoryLimit, ExpenseEntry, MonthlyBudget
-from expenses.services import get_monthly_budget_report
+from expenses.services import (
+    _compute_utilisation_and_alert,
+    _expense_totals_for_month,
+    get_monthly_budget_report,
+    previous_year_month,
+)
 from finance_accounts.models import BalanceAdjustment, Category, FinancialAccount
 from finance_accounts.services import (
     ZERO_INR,
@@ -508,23 +517,32 @@ def get_complete_dashboard_summary(household, params) -> dict:
         budget_remaining = budget_report.remaining_total
         has_budget = budget_report.budget is not None
         budget_status = budget_report.alert_status
+        budget_carry_forward = budget_report.carry_forward_amount
+        budget_actual_applicable = (
+            budget_report.actual_total if has_budget else ZERO_INR
+        )
+        budget_unbudgeted_expenses = ZERO_INR if has_budget else total_expenses
+        budget_budgeted_months = 1 if has_budget else 0
+        budget_total_months = 1
+        budget_is_partial = False
     else:
-        budgets_in_range = MonthlyBudget.objects.filter(
+        multi_budget = _compute_multi_month_budget_summary(
             household=household,
-            year__gte=start_day.year,
-            year__lte=end_day.year,
+            start_day=start_day,
+            end_day=end_day,
+            expense_qs=expense_qs,
+            total_expenses=total_expenses,
         )
-        matched = [
-            b
-            for b in budgets_in_range
-            if start_day <= date(b.year, b.month, 1) <= end_day
-        ]
-        has_budget = bool(matched)
-        budget_planned = quantize_inr(sum((b.total_limit for b in matched), ZERO_INR))
-        budget_remaining = (
-            quantize_inr(budget_planned - total_expenses) if has_budget else ZERO_INR
-        )
-        budget_status = "CONFIGURED" if has_budget else "UNCONFIGURED"
+        has_budget = multi_budget["has_budget"]
+        budget_planned = multi_budget["budget_planned"]
+        budget_remaining = multi_budget["budget_remaining"]
+        budget_status = multi_budget["budget_status"]
+        budget_carry_forward = multi_budget["budget_carry_forward"]
+        budget_actual_applicable = multi_budget["budget_actual_applicable"]
+        budget_unbudgeted_expenses = multi_budget["budget_unbudgeted_expenses"]
+        budget_budgeted_months = multi_budget["budget_budgeted_months"]
+        budget_total_months = multi_budget["budget_total_months"]
+        budget_is_partial = multi_budget["budget_is_partial"]
 
     income_breakdown = [
         {
@@ -576,6 +594,12 @@ def get_complete_dashboard_summary(household, params) -> dict:
         "budget_planned": budget_planned,
         "budget_remaining": budget_remaining,
         "budget_status": budget_status,
+        "budget_carry_forward": budget_carry_forward,
+        "budget_actual_applicable": budget_actual_applicable,
+        "budget_unbudgeted_expenses": budget_unbudgeted_expenses,
+        "budget_budgeted_months": budget_budgeted_months,
+        "budget_total_months": budget_total_months,
+        "budget_is_partial": budget_is_partial,
         "net_worth": net_worth,
         "reminders": reminders,
         "income_breakdown": income_breakdown,
@@ -585,8 +609,137 @@ def get_complete_dashboard_summary(household, params) -> dict:
     }
 
 
+def _iter_period_months(start_day: date, end_day: date) -> list[tuple[int, int]]:
+    months: list[tuple[int, int]] = []
+    year, month = start_day.year, start_day.month
+    while date(year, month, 1) <= end_day:
+        months.append((year, month))
+        month += 1
+        if month == 13:
+            year += 1
+            month = 1
+    return months
+
+
+def _compute_multi_month_budget_summary(
+    *, household, start_day: date, end_day: date, expense_qs, total_expenses: Decimal
+) -> dict:
+    """
+    Compute quarterly/yearly budget figures without double-counting carry-forward
+    or charging expenses from unbudgeted months against configured limits.
+    """
+    period_months = _iter_period_months(start_day, end_day)
+    budgets_in_range = MonthlyBudget.objects.filter(
+        household=household,
+        year__gte=start_day.year,
+        year__lte=end_day.year,
+    )
+    matched_map = {
+        (b.year, b.month): b
+        for b in budgets_in_range
+        if start_day <= date(b.year, b.month, 1) <= end_day
+    }
+    if not matched_map:
+        return {
+            "has_budget": False,
+            "budget_planned": ZERO_INR,
+            "budget_remaining": ZERO_INR,
+            "budget_status": "UNCONFIGURED",
+            "budget_carry_forward": ZERO_INR,
+            "budget_actual_applicable": ZERO_INR,
+            "budget_unbudgeted_expenses": total_expenses,
+            "budget_budgeted_months": 0,
+            "budget_total_months": len(period_months),
+            "budget_is_partial": False,
+        }
+
+    actual_by_month: dict[tuple[int, int], Decimal] = {}
+    for tx_date, amt in expense_qs.values_list("transaction_date", "amount"):
+        key = (tx_date.year, tx_date.month)
+        actual_by_month[key] = quantize_inr(
+            actual_by_month.get(key, ZERO_INR) + quantize_inr(amt)
+        )
+
+    planned_sum = ZERO_INR
+    external_cf = ZERO_INR
+    budget_actual_applicable = ZERO_INR
+    prior_cache: dict[tuple[int, int], tuple[MonthlyBudget | None, Decimal]] = {}
+
+    for ym, budget in matched_map.items():
+        planned_sum = quantize_inr(planned_sum + quantize_inr(budget.total_limit))
+        budget_actual_applicable = quantize_inr(
+            budget_actual_applicable + actual_by_month.get(ym, ZERO_INR)
+        )
+        if budget.carry_forward_enabled:
+            py, pm = previous_year_month(ym[0], ym[1])
+            # Only carry forward from a prior month outside matched_map so unused limit
+            # from an already-counted in-period month is never double-counted.
+            if (py, pm) not in matched_map:
+                if (py, pm) not in prior_cache:
+                    pb = MonthlyBudget.objects.filter(
+                        household=household, year=py, month=pm
+                    ).first()
+                    if pb is not None:
+                        if date(py, pm, 1) >= start_day:
+                            p_actual = actual_by_month.get((py, pm), ZERO_INR)
+                        else:
+                            p_actual, _ = _expense_totals_for_month(household, py, pm)
+                    else:
+                        p_actual = ZERO_INR
+                    prior_cache[(py, pm)] = (pb, p_actual)
+                pb, p_actual = prior_cache[(py, pm)]
+                if pb is not None:
+                    external_cf = quantize_inr(
+                        external_cf + max(pb.total_limit - p_actual, ZERO_INR)
+                    )
+
+    effective_total = quantize_inr(planned_sum + external_cf)
+    remaining = quantize_inr(effective_total - budget_actual_applicable)
+    unbudgeted_expenses = quantize_inr(total_expenses - budget_actual_applicable)
+    threshold = min(b.alert_threshold_percent for b in matched_map.values())
+    _, status = _compute_utilisation_and_alert(
+        budget_actual_applicable, effective_total, threshold
+    )
+    return {
+        "has_budget": True,
+        "budget_planned": effective_total,
+        "budget_remaining": remaining,
+        "budget_status": status,
+        "budget_carry_forward": external_cf,
+        "budget_actual_applicable": budget_actual_applicable,
+        "budget_unbudgeted_expenses": unbudgeted_expenses,
+        "budget_budgeted_months": len(matched_map),
+        "budget_total_months": len(period_months),
+        "budget_is_partial": len(matched_map) < len(period_months),
+    }
+
+
+def _loan_principal_paid_window(
+    loan: Loan, *, after_date: date | None, up_to_date: date
+) -> Decimal:
+    """Sum recorded principal reductions without fabricating EMI splits."""
+    qs = loan.payments.filter(is_void=False, payment_date__lte=up_to_date)
+    if after_date is not None:
+        qs = qs.filter(payment_date__gt=after_date)
+    paid_principal = (
+        qs.filter(principal_paid__isnull=False).aggregate(total=Sum("principal_paid"))[
+            "total"
+        ]
+        or ZERO_INR
+    )
+    prepaid = (
+        qs.filter(
+            is_prepayment=True,
+            principal_paid__isnull=True,
+            interest_paid__isnull=True,
+        ).aggregate(total=Sum("amount"))["total"]
+        or ZERO_INR
+    )
+    return quantize_inr(quantize_inr(paid_principal) + quantize_inr(prepaid))
+
+
 def _loan_outstanding_as_of(household, as_of_date: date) -> Decimal:
-    """Estimate historical loan principal as of a past date from snapshots or loans."""
+    """Estimate historical loan principal as of a past date from snapshots."""
     total = ZERO_INR
     for loan in Loan.objects.filter(household=household, start_date__lte=as_of_date):
         snap = (
@@ -595,32 +748,19 @@ def _loan_outstanding_as_of(household, as_of_date: date) -> Decimal:
             .first()
         )
         if snap is not None:
-            total = quantize_inr(total + snap.outstanding_principal)
-        else:
-            paid_principal = (
-                loan.payments.filter(
-                    is_void=False,
-                    payment_date__lte=as_of_date,
-                    principal_paid__isnull=False,
-                ).aggregate(total=Sum("principal_paid"))["total"]
-                or ZERO_INR
-            )
-            prepaid = (
-                loan.payments.filter(
-                    is_void=False,
-                    payment_date__lte=as_of_date,
-                    is_prepayment=True,
-                    principal_paid__isnull=True,
-                    interest_paid__isnull=True,
-                ).aggregate(total=Sum("amount"))["total"]
-                or ZERO_INR
+            post_snap_principal = _loan_principal_paid_window(
+                loan, after_date=snap.snapshot_date, up_to_date=as_of_date
             )
             bal = max(
-                loan.original_principal
-                - quantize_inr(paid_principal)
-                - quantize_inr(prepaid),
+                quantize_inr(snap.outstanding_principal - post_snap_principal),
                 ZERO_INR,
             )
+            total = quantize_inr(total + bal)
+        else:
+            paid = _loan_principal_paid_window(
+                loan, after_date=None, up_to_date=as_of_date
+            )
+            bal = max(quantize_inr(loan.original_principal - paid), ZERO_INR)
             total = quantize_inr(total + bal)
     return total
 
@@ -634,14 +774,20 @@ def _card_outstanding_as_of(household, as_of_date: date) -> Decimal:
             )["total"]
             or ZERO_INR
         )
+        # Expenses assigned to statements generated AFTER as_of_date were still
+        # unbilled card liabilities as of as_of_date.
         unbilled = (
             ExpenseEntry.objects.filter(
                 household=household,
                 credit_card=card,
-                card_statement__isnull=True,
                 is_void=False,
                 transaction_date__lte=as_of_date,
-            ).aggregate(total=Sum("amount"))["total"]
+            )
+            .filter(
+                Q(card_statement__isnull=True)
+                | Q(card_statement__generation_date__gt=as_of_date)
+            )
+            .aggregate(total=Sum("amount"))["total"]
             or ZERO_INR
         )
         paid = (

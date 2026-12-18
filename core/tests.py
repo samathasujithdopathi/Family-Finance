@@ -101,6 +101,35 @@ class HouseholdSecurityTests(TestCase):
                 actor=self.owner, household=household, member_user=second
             )
 
+        # PostgreSQL partial unique constraint blocks concurrent/direct ORM bypasses.
+        with transaction.atomic():
+            with self.assertRaises(IntegrityError):
+                HouseholdMembership.objects.create(
+                    household=household,
+                    user=second,
+                    role=HouseholdMembership.Role.MEMBER,
+                    is_active=True,
+                )
+
+        # Role check constraint rejects arbitrary non-OWNER/MEMBER roles.
+        with transaction.atomic():
+            with self.assertRaises(IntegrityError):
+                HouseholdMembership.objects.create(
+                    household=household,
+                    user=second,
+                    role="ADMIN",
+                    is_active=True,
+                )
+
+        # Inactive historical member preserves audit record while allowing replacement.
+        m1 = HouseholdMembership.objects.get(household=household, user=first)
+        m1.is_active = False
+        m1.save(update_fields=["is_active"])
+        m2 = add_household_member(
+            actor=self.owner, household=household, member_user=second
+        )
+        self.assertTrue(m2.is_active)
+
     def test_inactive_member_is_denied_by_access_helper(self):
         household, membership = bootstrap_household(
             name="Primary Household",
