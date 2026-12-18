@@ -1,6 +1,15 @@
 {% extends "base.html" %}
-{% block title %}Expense entry{% endblock %}
+{% block title %}{% if entry %}Edit expense{% else %}Add expense{% endif %} — Family Finance Vault{% endblock %}
 {% block content %}
-<h1>Expense entry</h1>
-<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Save expense</button></form>
+<section aria-labelledby="expense-form-heading">
+    <h1 id="expense-form-heading">{% if entry %}Edit expense entry{% else %}Add expense entry{% endif %}</h1>
+    <form method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <div class="actions-row">
+            <button type="submit">Save expense</button>
+            <a href="{% url 'expense_list' %}">Cancel</a>
+        </div>
+    </form>
+</section>
 {% endblock %}

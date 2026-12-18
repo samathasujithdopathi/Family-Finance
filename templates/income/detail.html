@@ -1,9 +1,40 @@
 {% extends "base.html" %}
-{% block title %}Income details{% endblock %}
+{% block title %}Income details — Family Finance Vault{% endblock %}
 {% block content %}
-<h1>Income details</h1>
-<p>Amount: ₹{{ entry.amount }}</p><p>Date: {{ entry.transaction_date }}</p>
-<p>Category: {{ entry.category.name }}</p><p>Account: {{ entry.account.name }}</p>
-<p>Description: {{ entry.description }}</p><p>Received from: {{ entry.received_from }}</p>
-{% if entry.is_void %}<p><strong>Voided:</strong> {{ entry.void_reason }}</p>{% else %}<p><a href="{% url 'income_edit' entry.pk %}">Edit</a></p><form method="post" action="{% url 'income_void' entry.pk %}" onsubmit="return confirm('Void this income entry?');">{% csrf_token %}<label>Void reason<input name="reason" required></label><button type="submit">Void income</button></form>{% endif %}
+<section aria-labelledby="income-detail-heading">
+    <h1 id="income-detail-heading">Income details</h1>
+    <div class="card">
+        <dl>
+            <dt>Amount</dt>
+            <dd>₹{{ entry.amount }}</dd>
+            <dt>Date</dt>
+            <dd>{{ entry.transaction_date }}</dd>
+            <dt>Category</dt>
+            <dd>{{ entry.category.name }}</dd>
+            <dt>Receiving account</dt>
+            <dd>{{ entry.account.name }}</dd>
+            <dt>Description</dt>
+            <dd>{{ entry.description|default:"—" }}</dd>
+            <dt>Received from</dt>
+            <dd>{{ entry.received_from|default:"—" }}</dd>
+            <dt>Notes</dt>
+            <dd>{{ entry.notes|default:"—" }}</dd>
+            <dt>Recorded by</dt>
+            <dd>{{ entry.created_by.username }}</dd>
+            {% if entry.updated_by %}
+            <dt>Last updated by</dt>
+            <dd>{{ entry.updated_by.username }}</dd>
+            {% endif %}
+            <dt>Status</dt>
+            <dd>{% if entry.is_void %}Voided — {{ entry.void_reason }}{% else %}Active{% endif %}</dd>
+        </dl>
+    </div>
+    <div class="actions-row">
+        {% if not entry.is_void %}
+        <a href="{% url 'income_edit' entry.pk %}">Edit</a>
+        <a href="{% url 'income_void' entry.pk %}">Void entry</a>
+        {% endif %}
+        <a href="{% url 'income_list' %}">Back to income list</a>
+    </div>
+</section>
 {% endblock %}

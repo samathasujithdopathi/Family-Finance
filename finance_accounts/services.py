@@ -6,6 +6,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import F, Sum
 
+from core.dates import month_bounds
 from core.models import AuditEvent
 from expenses.models import ExpenseEntry
 from income.models import IncomeEntry
@@ -379,4 +380,105 @@ def calculate_household_cash_summary(
     return HouseholdCashSummary(
         account_summaries=summaries,
         active_tracked_cash=active_total,
+    )
+
+
+@dataclass(frozen=True)
+class MonthlyCashflowSummary:
+    """Phase 3B monthly household cashflow and tracked cash summary."""
+
+    selected_month: str
+    period_start: date
+    period_end: date
+    total_income: Decimal
+    total_expenses: Decimal
+    cash_bank_expenses: Decimal
+    credit_card_expenses: Decimal
+    net_cash_flow: Decimal
+    active_tracked_cash: Decimal
+    has_active_accounts: bool
+    income_breakdown: list
+    expense_breakdown: list
+    recent_income: list
+    recent_expenses: list
+
+
+def get_monthly_cashflow_summary(
+    household, year: int, month: int
+) -> MonthlyCashflowSummary:
+    """Compute monthly income, expenses (cash + card), net flow, and tracked cash."""
+    period_start, period_end = month_bounds(year, month)
+    income_qs = IncomeEntry.objects.filter(
+        household=household,
+        is_void=False,
+        transaction_date__range=(period_start, period_end),
+    )
+    expense_qs = ExpenseEntry.objects.filter(
+        household=household,
+        is_void=False,
+        transaction_date__range=(period_start, period_end),
+    )
+
+    raw_income = income_qs.aggregate(total=Sum("amount"))["total"]
+    raw_expenses = expense_qs.aggregate(total=Sum("amount"))["total"]
+    raw_card = expense_qs.filter(
+        payment_method=ExpenseEntry.PaymentMethod.CREDIT_CARD
+    ).aggregate(total=Sum("amount"))["total"]
+    raw_cash_bank = expense_qs.exclude(
+        payment_method=ExpenseEntry.PaymentMethod.CREDIT_CARD
+    ).aggregate(total=Sum("amount"))["total"]
+
+    total_income = quantize_inr(raw_income) if raw_income is not None else ZERO_INR
+    total_expenses = (
+        quantize_inr(raw_expenses) if raw_expenses is not None else ZERO_INR
+    )
+    credit_card_expenses = quantize_inr(raw_card) if raw_card is not None else ZERO_INR
+    cash_bank_expenses = (
+        quantize_inr(raw_cash_bank) if raw_cash_bank is not None else ZERO_INR
+    )
+    net_cash_flow = quantize_inr(total_income - total_expenses)
+
+    cash_summary = calculate_household_cash_summary(household)
+    has_active_accounts = any(
+        item.account.is_active for item in cash_summary.account_summaries
+    )
+
+    income_breakdown = [
+        {
+            "category_id": row["category_id"],
+            "category_name": row["category__name"],
+            "total": quantize_inr(row["total"]),
+        }
+        for row in income_qs.values("category_id", "category__name")
+        .annotate(total=Sum("amount"))
+        .order_by("-total", "category__name")
+        if row["total"] is not None
+    ]
+    expense_breakdown = [
+        {
+            "category_id": row["category_id"],
+            "category_name": row["category__name"],
+            "total": quantize_inr(row["total"]),
+        }
+        for row in expense_qs.values("category_id", "category__name")
+        .annotate(total=Sum("amount"))
+        .order_by("-total", "category__name")
+        if row["total"] is not None
+    ]
+
+    return MonthlyCashflowSummary(
+        selected_month=f"{year:04d}-{month:02d}",
+        period_start=period_start,
+        period_end=period_end,
+        total_income=total_income,
+        total_expenses=total_expenses,
+        cash_bank_expenses=cash_bank_expenses,
+        credit_card_expenses=credit_card_expenses,
+        net_cash_flow=net_cash_flow,
+        active_tracked_cash=cash_summary.active_tracked_cash,
+        has_active_accounts=has_active_accounts,
+        income_breakdown=income_breakdown,
+        expense_breakdown=expense_breakdown,
+        recent_income=list(income_qs.select_related("category", "account")[:5]),
+        recent_expenses=list(expense_qs.select_related("category", "account")[:5]),
     )

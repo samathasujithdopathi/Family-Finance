@@ -1,9 +1,50 @@
 {% extends "base.html" %}
-{% block title %}Expense details{% endblock %}
+{% block title %}Expense details — Family Finance Vault{% endblock %}
 {% block content %}
-<h1>Expense details</h1>
-<p>Amount: ₹{{ entry.amount }}</p><p>Date: {{ entry.transaction_date }}</p>
-<p>Category: {{ entry.category.name }}</p><p>Account: {{ entry.account.name|default:"Not linked" }}</p>
-<p>Payment method: {{ entry.get_payment_method_display }}</p><p>Description: {{ entry.description }}</p><p>Merchant: {{ entry.merchant }}</p>
-{% if entry.is_void %}<p><strong>Voided:</strong> {{ entry.void_reason }}</p>{% else %}<p><a href="{% url 'expense_edit' entry.pk %}">Edit</a></p><form method="post" action="{% url 'expense_void' entry.pk %}" onsubmit="return confirm('Void this expense entry?');">{% csrf_token %}<label>Void reason<input name="reason" required></label><button type="submit">Void expense</button></form>{% endif %}
+<section aria-labelledby="expense-detail-heading">
+    <h1 id="expense-detail-heading">Expense details</h1>
+    <div class="card">
+        <dl>
+            <dt>Amount</dt>
+            <dd>₹{{ entry.amount }}</dd>
+            <dt>Transaction date</dt>
+            <dd>{{ entry.transaction_date }}</dd>
+            {% if entry.settlement_date %}
+            <dt>Settlement date</dt>
+            <dd>{{ entry.settlement_date }}</dd>
+            {% endif %}
+            <dt>Category</dt>
+            <dd>{{ entry.category.name }}</dd>
+            <dt>Payment method</dt>
+            <dd>{{ entry.get_payment_method_display }}</dd>
+            <dt>Paying account</dt>
+            <dd>{{ entry.account.name|default:"Not linked (card/other)" }}</dd>
+            <dt>Merchant</dt>
+            <dd>{{ entry.merchant|default:"—" }}</dd>
+            <dt>Description</dt>
+            <dd>{{ entry.description|default:"—" }}</dd>
+            <dt>Receipt reference</dt>
+            <dd>{{ entry.receipt_reference|default:"—" }}</dd>
+            <dt>Notes</dt>
+            <dd>{{ entry.notes|default:"—" }}</dd>
+            <dt>Recurring label</dt>
+            <dd>{% if entry.is_recurring_label %}Yes (reference label only){% else %}No{% endif %}</dd>
+            <dt>Recorded by</dt>
+            <dd>{{ entry.created_by.username }}</dd>
+            {% if entry.updated_by %}
+            <dt>Last updated by</dt>
+            <dd>{{ entry.updated_by.username }}</dd>
+            {% endif %}
+            <dt>Status</dt>
+            <dd>{% if entry.is_void %}Voided — {{ entry.void_reason }}{% else %}Active{% endif %}</dd>
+        </dl>
+    </div>
+    <div class="actions-row">
+        {% if not entry.is_void %}
+        <a href="{% url 'expense_edit' entry.pk %}">Edit</a>
+        <a href="{% url 'expense_void' entry.pk %}">Void entry</a>
+        {% endif %}
+        <a href="{% url 'expense_list' %}">Back to expenses list</a>
+    </div>
+</section>
 {% endblock %}

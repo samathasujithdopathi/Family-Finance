@@ -1,6 +1,20 @@
 {% extends "base.html" %}
-{% block title %}Void expense{% endblock %}
+{% block title %}Void expense — Family Finance Vault{% endblock %}
 {% block content %}
-<h1>Void expense</h1>{% if error %}<p role="alert">{{ error }}</p>{% endif %}
-<form method="post">{% csrf_token %}<label for="reason">Void reason</label><input id="reason" name="reason" required><button type="submit">Confirm void</button></form>
+<section aria-labelledby="void-expense-heading">
+    <h1 id="void-expense-heading">Void expense entry</h1>
+    <div class="card">
+        <p>Voiding <strong>₹{{ entry.amount }}</strong> ({{ entry.category.name }}, {{ entry.transaction_date }}) excludes it from expense totals and tracked cash calculations while preserving full audit history.</p>
+    </div>
+    {% if error %}<p role="alert" class="errorlist">{{ error }}</p>{% endif %}
+    <form method="post">
+        {% csrf_token %}
+        <label for="reason">Void reason (required)</label>
+        <input id="reason" name="reason" required>
+        <div class="actions-row">
+            <button type="submit">Confirm void</button>
+            <a href="{% url 'expense_detail' entry.pk %}">Cancel</a>
+        </div>
+    </form>
+</section>
 {% endblock %}

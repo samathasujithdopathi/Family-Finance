@@ -1,38 +1,85 @@
 {% extends "base.html" %}
-{% block title %}Dashboard{% endblock %}
+{% block title %}Dashboard — Family Finance Vault{% endblock %}
 {% block content %}
 <section aria-labelledby="dashboard-heading">
     <h1 id="dashboard-heading">Dashboard</h1>
-    <dl>
-        <dt>Name</dt>
-        <dd>{{ request.user.get_full_name|default:request.user.username }}</dd>
-        <dt>Household</dt>
-        <dd>{{ household.name }}</dd>
-        <dt>Role</dt>
-        <dd>{{ membership.get_role_display }}</dd>
-        <dt>Membership status</dt>
-        <dd>{% if membership.is_active %}Active{% else %}Inactive{% endif %}</dd>
-    </dl>
-    <form method="get" aria-label="Select month">
+    <div class="card">
+        <dl>
+            <dt>Name</dt>
+            <dd>{{ request.user.get_full_name|default:request.user.username }}</dd>
+            <dt>Household</dt>
+            <dd>{{ household.name }}</dd>
+            <dt>Role</dt>
+            <dd>{{ membership.get_role_display }}</dd>
+            <dt>Membership status</dt>
+            <dd>{% if membership.is_active %}Active{% else %}Inactive{% endif %}</dd>
+        </dl>
+    </div>
+
+    <form method="get" aria-label="Select month" class="actions-row">
         <label for="month">Month</label>
         <input id="month" name="month" type="month" value="{{ selected_month }}">
         <button type="submit">View month</button>
     </form>
-    <section aria-label="Monthly totals">
-        <p><strong>Total income:</strong> ₹{{ total_income }}</p>
-        <p><strong>Total expenses:</strong> ₹{{ total_expenses }}</p>
-        <p><strong>Net cash flow:</strong> ₹{{ net_cash_flow }} <small>(not available bank balance)</small></p>
+
+    <section aria-label="Monthly totals" class="card">
+        <h2>Summary for {{ selected_month }}</h2>
+        <p><strong>Total income:</strong> <a href="{% url 'income_list' %}?month={{ selected_month }}">₹{{ total_income }}</a></p>
+        <p><strong>Total expenses:</strong> <a href="{% url 'expense_list' %}?month={{ selected_month }}">₹{{ total_expenses }}</a> <small class="muted">(Cash/bank: ₹{{ summary.cash_bank_expenses }}, Credit card: ₹{{ summary.credit_card_expenses }})</small></p>
+        <p><strong>Monthly net flow:</strong> ₹{{ net_cash_flow }} <small class="muted">(income minus expenses for {{ selected_month }}; not available bank balance)</small></p>
+        <p>
+            <strong>Tracked available cash:</strong>
+            {% if summary.has_active_accounts %}
+            <a href="{% url 'finance_accounts' %}">₹{{ active_tracked_cash }}</a>
+            {% else %}
+            <a href="{% url 'account_add' %}">No active accounts recorded yet (add account)</a>
+            {% endif %}
+            <small class="muted">(tracked/estimated balance across active household accounts)</small>
+        </p>
     </section>
-    <p><a href="{% url 'income_add' %}">Quick-add income</a></p>
-    <p><a href="{% url 'expense_add' %}">Quick-add expense</a></p>
+
+    <div class="actions-row">
+        <a href="{% url 'income_add' %}">Quick-add income</a>
+        <a href="{% url 'expense_add' %}">Quick-add expense</a>
+        <a href="{% url 'balance_adjustments' %}">Record adjustment</a>
+    </div>
+
     <h2>Income breakdown</h2>
-    <ul>{% for row in income_breakdown %}<li>{{ row.category__name }}: ₹{{ row.total }}</li>{% empty %}<li>No income</li>{% endfor %}</ul>
+    <ul>
+        {% for row in income_breakdown %}
+        <li><a href="{% url 'income_list' %}?month={{ selected_month }}&category={{ row.category_id }}">{{ row.category_name }}: ₹{{ row.total }}</a></li>
+        {% empty %}
+        <li>No income recorded for {{ selected_month }}.</li>
+        {% endfor %}
+    </ul>
+
     <h2>Expense breakdown</h2>
-    <ul>{% for row in expense_breakdown %}<li>{{ row.category__name }}: ₹{{ row.total }}</li>{% empty %}<li>No expenses</li>{% endfor %}</ul>
+    <ul>
+        {% for row in expense_breakdown %}
+        <li><a href="{% url 'expense_list' %}?month={{ selected_month }}&category={{ row.category_id }}">{{ row.category_name }}: ₹{{ row.total }}</a></li>
+        {% empty %}
+        <li>No expenses recorded for {{ selected_month }}.</li>
+        {% endfor %}
+    </ul>
+
     <h2>Recent income</h2>
-    <ul>{% for entry in recent_income %}<li><a href="{% url 'income_detail' entry.pk %}">₹{{ entry.amount }} - {{ entry.category.name }}</a></li>{% empty %}<li>No income entries</li>{% endfor %}</ul>
+    <ul>
+        {% for entry in recent_income %}
+        <li><a href="{% url 'income_detail' entry.pk %}">{{ entry.transaction_date }} — ₹{{ entry.amount }} ({{ entry.category.name }} -> {{ entry.account.name }})</a></li>
+        {% empty %}
+        <li>No income entries for {{ selected_month }}.</li>
+        {% endfor %}
+    </ul>
+
     <h2>Recent expenses</h2>
-    <ul>{% for entry in recent_expenses %}<li><a href="{% url 'expense_detail' entry.pk %}">₹{{ entry.amount }} - {{ entry.category.name }}</a></li>{% empty %}<li>No expense entries</li>{% endfor %}</ul>
+    <ul>
+        {% for entry in recent_expenses %}
+        <li><a href="{% url 'expense_detail' entry.pk %}">{{ entry.transaction_date }} — ₹{{ entry.amount }} ({{ entry.category.name }} · {{ entry.get_payment_method_display }})</a></li>
+        {% empty %}
+        <li>No expense entries for {{ selected_month }}.</li>
+        {% endfor %}
+    </ul>
+
     <form method="post" action="{% url 'logout' %}">
         {% csrf_token %}
         <button type="submit">Log out</button>

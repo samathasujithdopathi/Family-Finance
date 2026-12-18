@@ -1,9 +1,16 @@
+from datetime import date
+from decimal import Decimal
+
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 from django.urls import reverse
 
 from core.models import Household, HouseholdMembership
 from core.services import add_household_member, bootstrap_household
+from expenses.models import ExpenseEntry
+from finance_accounts.models import Category, FinancialAccount
+from finance_accounts.services import ensure_default_categories
+from income.models import IncomeEntry
 
 
 class AuthenticationAndIsolationTests(TestCase):
@@ -182,3 +189,124 @@ class AuthenticationAndIsolationTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 403)
+
+
+class DashboardPhase3BTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        User = get_user_model()
+        cls.owner = User.objects.create_user(
+            username="dash_owner",
+            password="Strong-Password-123",
+        )
+        cls.household, cls.membership = bootstrap_household(
+            name="Dashboard Household",
+            owner_user=cls.owner,
+        )
+        cls.membership.must_change_password = False
+        cls.membership.save(update_fields=["must_change_password"])
+
+        cls.other_owner = User.objects.create_user(
+            username="dash_other",
+            password="Strong-Password-456",
+        )
+        cls.other_household = Household.objects.create(name="Other Dash Household")
+        HouseholdMembership.objects.create(
+            household=cls.other_household,
+            user=cls.other_owner,
+            role=HouseholdMembership.Role.OWNER,
+            is_active=True,
+            must_change_password=False,
+        )
+
+        ensure_default_categories(cls.household, actor=cls.owner)
+        ensure_default_categories(cls.other_household, actor=cls.other_owner)
+
+        cls.bank = FinancialAccount.objects.create(
+            household=cls.household,
+            name="Main Bank",
+            account_type=FinancialAccount.AccountType.BANK,
+            opening_balance=Decimal("5000.00"),
+            opening_balance_date=date(2024, 1, 1),
+            created_by=cls.owner,
+        )
+        cls.salary = Category.objects.get(
+            household=cls.household,
+            category_type=Category.CategoryType.INCOME,
+            name="Salary",
+        )
+        cls.groceries = Category.objects.get(
+            household=cls.household,
+            category_type=Category.CategoryType.EXPENSE,
+            name="Groceries",
+        )
+
+        # Leap-day Feb 29 vs March 1 boundary records.
+        IncomeEntry.objects.create(
+            household=cls.household,
+            transaction_date=date(2024, 2, 29),
+            amount=Decimal("20000.00"),
+            category=cls.salary,
+            account=cls.bank,
+            created_by=cls.owner,
+        )
+        ExpenseEntry.objects.create(
+            household=cls.household,
+            transaction_date=date(2024, 2, 29),
+            amount=Decimal("1500.00"),
+            category=cls.groceries,
+            account=cls.bank,
+            payment_method=ExpenseEntry.PaymentMethod.BANK_TRANSFER,
+            created_by=cls.owner,
+        )
+        ExpenseEntry.objects.create(
+            household=cls.household,
+            transaction_date=date(2024, 2, 29),
+            amount=Decimal("500.00"),
+            category=cls.groceries,
+            account=None,
+            payment_method=ExpenseEntry.PaymentMethod.CREDIT_CARD,
+            created_by=cls.owner,
+        )
+        # Voided and next-month entries must not leak into 2024-02.
+        IncomeEntry.objects.create(
+            household=cls.household,
+            transaction_date=date(2024, 2, 29),
+            amount=Decimal("9999.00"),
+            category=cls.salary,
+            account=cls.bank,
+            is_void=True,
+            void_reason="Voided",
+            created_by=cls.owner,
+        )
+        ExpenseEntry.objects.create(
+            household=cls.household,
+            transaction_date=date(2024, 3, 1),
+            amount=Decimal("700.00"),
+            category=cls.groceries,
+            account=cls.bank,
+            payment_method=ExpenseEntry.PaymentMethod.CASH,
+            created_by=cls.owner,
+        )
+
+    def test_dashboard_month_boundaries_card_vs_cash_and_isolation(self):
+        self.client.force_login(self.owner)
+        resp = self.client.get(f"{reverse('dashboard')}?month=2024-02")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.context["total_income"], Decimal("20000.00"))
+        self.assertEqual(resp.context["total_expenses"], Decimal("2000.00"))
+        self.assertEqual(resp.context["net_cash_flow"], Decimal("18000.00"))
+        # Bank cash: 5000 + 20000 - 1500 (Feb) - 700 (Mar) = 22800.00
+        self.assertEqual(resp.context["active_tracked_cash"], Decimal("22800.00"))
+
+        # Invalid month parameter falls back safely without 500.
+        bad_month = self.client.get(f"{reverse('dashboard')}?month=2024-13")
+        self.assertEqual(bad_month.status_code, 200)
+
+        # Other household sees zero and not household 1's figures.
+        self.client.force_login(self.other_owner)
+        other_resp = self.client.get(f"{reverse('dashboard')}?month=2024-02")
+        self.assertEqual(other_resp.status_code, 200)
+        self.assertEqual(other_resp.context["total_income"], Decimal("0.00"))
+        self.assertEqual(other_resp.context["total_expenses"], Decimal("0.00"))
+        self.assertEqual(other_resp.context["active_tracked_cash"], Decimal("0.00"))

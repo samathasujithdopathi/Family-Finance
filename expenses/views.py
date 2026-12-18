@@ -1,114 +1,129 @@
-from django.contrib.auth.decorators import login_required
-from django.db import transaction
-from django.shortcuts import get_object_or_404, redirect, render
+from django.contrib import messages
+from django.core.exceptions import ValidationError
+from django.core.paginator import Paginator
+from django.shortcuts import redirect, render
 
-from core.access import get_active_membership
+from core.access import get_household_object, household_member_required
+from core.models import HouseholdMembership
+from finance_accounts.models import Category
+from finance_accounts.services import ensure_default_categories
 
 from .forms import ExpenseEntryForm
 from .models import ExpenseEntry
+from .services import filter_expense_entries, save_expense_entry, void_expense_entry
 
 
-def apply_filters(entries, request):
-    month = request.GET.get("month")
-    if month:
-        try:
-            year, month_number = (int(value) for value in month.split("-", 1))
-            entries = entries.filter(
-                transaction_date__year=year,
-                transaction_date__month=month_number,
-            )
-        except (TypeError, ValueError):
-            pass
-    if request.GET.get("start"):
-        entries = entries.filter(transaction_date__gte=request.GET["start"])
-    if request.GET.get("end"):
-        entries = entries.filter(transaction_date__lte=request.GET["end"])
-    if request.GET.get("category"):
-        entries = entries.filter(category_id=request.GET["category"])
-    if request.GET.get("account"):
-        entries = entries.filter(account_id=request.GET["account"])
-    if request.GET.get("creator"):
-        entries = entries.filter(created_by_id=request.GET["creator"])
-    return entries
-
-
-@login_required
+@household_member_required
 def expense_list(request):
-    membership = get_active_membership(request.user)
-    entries = apply_filters(
-        ExpenseEntry.objects.filter(household=membership.household),
-        request,
+    membership = request.household_membership
+    ensure_default_categories(membership.household, actor=request.user)
+    filtered = filter_expense_entries(membership.household, request.GET)
+    if filtered.invalid_filters:
+        messages.warning(
+            request,
+            "Ignored invalid filter parameter(s): "
+            + ", ".join(filtered.invalid_filters),
+        )
+    paginator = Paginator(filtered.queryset, 25)
+    page_obj = paginator.get_page(request.GET.get("page"))
+
+    members = (
+        HouseholdMembership.objects.filter(household=membership.household)
+        .select_related("user")
+        .order_by("user__username")
     )
+    query_params = request.GET.copy()
+    query_params.pop("page", None)
+
     return render(
         request,
         "expenses/list.html",
         {
-            "entries": entries,
+            "page_obj": page_obj,
+            "entries": page_obj.object_list,
+            "total_active_amount": filtered.total_active_amount,
+            "cash_bank_total": filtered.cash_bank_total,
+            "credit_card_total": filtered.credit_card_total,
+            "active_count": filtered.active_count,
+            "void_count": filtered.void_count,
+            "by_category": filtered.by_category,
+            "by_member": filtered.by_member,
             "categories": membership.household.categories.filter(
-                category_type="EXPENSE"
+                category_type=Category.CategoryType.EXPENSE
+            ).order_by("-is_active", "name"),
+            "accounts": membership.household.financial_accounts.order_by(
+                "-is_active", "name"
             ),
-            "accounts": membership.household.financial_accounts.all(),
+            "payment_methods": ExpenseEntry.PaymentMethod.choices,
+            "members": members,
+            "show_void": request.GET.get("show_void") == "1",
+            "filter_querystring": query_params.urlencode(),
         },
     )
 
 
-@login_required
+@household_member_required
 def expense_detail(request, pk):
-    membership = get_active_membership(request.user)
-    entry = get_object_or_404(
-        ExpenseEntry,
-        pk=pk,
-        household=membership.household,
-    )
+    entry = get_household_object(request.user, ExpenseEntry, pk=pk)
     return render(request, "expenses/detail.html", {"entry": entry})
 
 
-@login_required
-@transaction.atomic
+@household_member_required
 def expense_edit(request, pk=None):
-    membership = get_active_membership(request.user)
-    entry = None
-    if pk:
-        entry = get_object_or_404(
-            ExpenseEntry,
-            pk=pk,
-            household=membership.household,
-        )
+    membership = request.household_membership
+    ensure_default_categories(membership.household, actor=request.user)
+    entry = get_household_object(request.user, ExpenseEntry, pk=pk) if pk else None
+    if entry and entry.is_void:
+        messages.error(request, "Voided expense entries cannot be edited.")
+        return redirect("expense_detail", pk=entry.pk)
+
     form = ExpenseEntryForm(
         request.POST or None,
         instance=entry,
         membership=membership,
     )
     if request.method == "POST" and form.is_valid():
-        record = form.save(commit=False)
-        record.household = membership.household
-        record.created_by = entry.created_by if entry else request.user
-        record.updated_by = request.user
-        record.save()
+        record = save_expense_entry(
+            household=membership.household,
+            actor=request.user,
+            form=form,
+            instance=entry,
+        )
+        messages.success(
+            request,
+            "Expense entry updated." if entry else "Expense entry recorded.",
+        )
         return redirect("expense_detail", pk=record.pk)
-    return render(request, "expenses/form.html", {"form": form})
-
-
-@login_required
-@transaction.atomic
-def expense_void(request, pk):
-    membership = get_active_membership(request.user)
-    entry = get_object_or_404(
-        ExpenseEntry,
-        pk=pk,
-        household=membership.household,
+    return render(
+        request,
+        "expenses/form.html",
+        {"form": form, "entry": entry},
     )
+
+
+@household_member_required
+def expense_void(request, pk):
+    membership = request.household_membership
+    entry = get_household_object(request.user, ExpenseEntry, pk=pk)
+    if entry.is_void:
+        messages.info(request, "This expense entry is already voided.")
+        return redirect("expense_detail", pk=entry.pk)
+
     if request.method == "POST":
-        reason = request.POST.get("reason", "").strip()
-        if not reason:
+        reason = request.POST.get("reason", "")
+        try:
+            void_expense_entry(
+                household=membership.household,
+                actor=request.user,
+                entry=entry,
+                reason=reason,
+            )
+        except ValidationError as exc:
             return render(
                 request,
                 "expenses/void.html",
-                {"entry": entry, "error": "A void reason is required."},
+                {"entry": entry, "error": " ".join(exc.messages)},
             )
-        entry.is_void = True
-        entry.void_reason = reason
-        entry.updated_by = request.user
-        entry.save(update_fields=["is_void", "void_reason", "updated_by", "updated_at"])
+        messages.success(request, "Expense entry voided with audit history.")
         return redirect("expense_detail", pk=entry.pk)
     return render(request, "expenses/void.html", {"entry": entry})
