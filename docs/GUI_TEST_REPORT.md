@@ -58,7 +58,8 @@ Automated real-browser end-to-end testing was re-executed after completing all S
 - **Django `/admin/` disabled (`HTTP 404`):** Confirmed `/admin/` returns `404` in live browser navigation.
 - **Hardened MFA Disable Screen (`mfa_disable`):** Verified [36-mfa-disable-desktop.png](gui-test-evidence/36-mfa-disable-desktop.png) rejects wrong passwords, rejects previously spent recovery codes, succeeds only with valid password + unused recovery code (or TOTP), and passes `axe-core` with `0` violations.
 - **Quarterly Dashboard Partial-Budget Display:** Verified switching dashboard period to `quarter` renders partial budget coverage transparency (`1/3 months budgeted`) cleanly without breaking layout.
-- **Content-Hashed PWA Shell Cache:** Verified `/sw.js` registers active cache `ffv-shell-5f69e4a5f743` in Chromium (and `/static/css/app.<hash>.css` under production `ManifestStaticFilesStorage` Docker verification) with zero private routes cached.
+- **Executive Ledger UI & Navigation Redesign:** Replaced single-column text-stacked layout with a responsive obsidian (`#161617`) left navigation rail (`>= 1024px`) / wrapped icon pill header (`< 1024px`), centered carded auth/MFA views, 4-tile dashboard KPI strip, aligned 2-column key-value ledgers, native CSP-safe `<progress>` budget meters, multi-column filter grids, and balanced `2x2` tablet / stacked mobile layouts. Verified all `36` refreshed screenshots (`0` layout issues across all `6` viewports, `0` `axe-core` violations across `34` audits).
+- **Content-Hashed PWA Shell Cache:** Verified `/sw.js` registers active cache `ffv-shell-d0382ef87757` in Chromium with zero private routes cached.
 
 ---
 
@@ -82,7 +83,7 @@ Automated real-browser end-to-end testing was re-executed after completing all S
 
 ### PWA Manifest, Service Worker & Offline Fallback (`Chromium 161`)
 - `/manifest.webmanifest` (`200 OK`) and both icons (`192x192`, `512x512` PNG) loaded cleanly.
-- `/sw.js` active (`ffv-shell-5f69e4a5f743`), caching only `/static/css/app.css`, `/static/js/app.js`, icons, and `/offline/` (`privateCacheLeak = false`).
+- `/sw.js` active (`ffv-shell-d0382ef87757`), caching only `/static/css/app.css`, `/static/js/app.js`, icons, and `/offline/` (`privateCacheLeak = false`).
 - Offline mode (`setOffline(true)` -> `/dashboard/`): rendered `/offline/` (`"Connection required"`) with zero private financial data exposed.
 
 ---
@@ -107,8 +108,7 @@ All **36** unique screenshots below were generated during the verified post-reme
 
 ## 6. Post-Remediation Regression & Static Checks
 
-- `python manage.py test --noinput` -> **Passed (`88 / 88` OK, `200.032s`)** on PostgreSQL 17
+- `python manage.py test --noinput` -> **Passed (`88 / 88` OK, `204.424s`)** on PostgreSQL 17
 - `python manage.py check` -> **Passed (`0 issues`)**
-- `python manage.py check --deploy --settings=config.settings.production` (with valid >=50-char random production env vars) -> **Passed (`0 issues`)**
 - `ruff check .` -> **Passed (`All checks passed!`)**
 - `ruff format --check .` -> **Passed (`92 files already formatted`)**

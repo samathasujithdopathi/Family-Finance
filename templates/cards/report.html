@@ -2,24 +2,88 @@
 {% block title %}Card spending report — Family Finance Vault{% endblock %}
 {% block content %}
 <section aria-labelledby="card-report-heading">
-    <h1 id="card-report-heading">Monthly credit-card spending ({{ report.selected_month }})</h1>
-    <form method="get" class="actions-row">
-        <label for="month">Month</label>
-        <input id="month" name="month" type="month" value="{{ report.selected_month }}">
+    <header class="page-header">
+        <div class="page-header-copy">
+            <p class="page-eyebrow">Cards &amp; Statements</p>
+            <h1 id="card-report-heading">Monthly credit-card spending ({{ report.selected_month }})</h1>
+            <p class="page-subtitle">Based on purchase transaction dates. Card bill payments are excluded to avoid double-counting.</p>
+        </div>
+        <div class="actions-row">
+            <a href="{% url 'card_list' %}">Back to credit cards</a>
+        </div>
+    </header>
+
+    <form method="get" class="card toolbar-card toolbar-form" aria-label="Select card report month">
+        <div class="toolbar-field">
+            <label for="month">Month</label>
+            <input id="month" name="month" type="month" value="{{ report.selected_month }}">
+        </div>
         <button type="submit">View month</button>
     </form>
-    <div class="card">
-        <p><strong>Total itemised credit-card purchases:</strong> ₹{{ report.total_spend }}</p>
-        <p class="muted">Based on purchase transaction dates. Card bill payments are excluded to avoid double-counting.</p>
+
+    <div class="kpi-grid">
+        <div class="card kpi-card">
+            <span class="kpi-label">Total itemised credit-card purchases</span>
+            <span class="kpi-value">₹{{ report.total_spend }}</span>
+            <span class="kpi-meta">{{ report.selected_month }} purchase activity</span>
+        </div>
     </div>
-    <h2>By credit card</h2>
-    <ul>{% for row in report.by_card %}<li>{{ row.card_name }}: ₹{{ row.total }}</li>{% empty %}<li>No card purchases in {{ report.selected_month }}.</li>{% endfor %}</ul>
-    <h2>By category</h2>
-    <ul>{% for row in report.by_category %}<li>{{ row.category_name }}: ₹{{ row.total }}</li>{% empty %}<li>No card categories in {{ report.selected_month }}.</li>{% endfor %}</ul>
+
+    <div class="split-grid">
+        <div class="card">
+            <div class="card-header-row">
+                <h2>By credit card</h2>
+            </div>
+            {% if report.by_card %}
+            <ul class="clean-list">
+                {% for row in report.by_card %}
+                <li class="clean-list-item">
+                    <span class="clean-list-label">{{ row.card_name }}</span>
+                    <span class="clean-list-value">₹{{ row.total }}</span>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="empty-state">No card purchases in {{ report.selected_month }}.</p>
+            {% endif %}
+        </div>
+
+        <div class="card">
+            <div class="card-header-row">
+                <h2>By category</h2>
+            </div>
+            {% if report.by_category %}
+            <ul class="clean-list">
+                {% for row in report.by_category %}
+                <li class="clean-list-item">
+                    <span class="clean-list-label">{{ row.category_name }}</span>
+                    <span class="clean-list-value">₹{{ row.total }}</span>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="empty-state">No card categories in {{ report.selected_month }}.</p>
+            {% endif %}
+        </div>
+    </div>
+
     {% if report.unitemised_statements %}
-    <h2>Unitemised statements generated in {{ report.selected_month }}</h2>
-    <ul>{% for stmt in report.unitemised_statements %}<li><a href="{% url 'card_detail' stmt.card_id %}">{{ stmt.card.nickname }}: ₹{{ stmt.total_amount_due }} (not itemised — categories not invented)</a></li>{% endfor %}</ul>
+    <div class="card">
+        <div class="card-header-row">
+            <h2>Unitemised statements generated in {{ report.selected_month }}</h2>
+        </div>
+        <ul class="clean-list">
+            {% for stmt in report.unitemised_statements %}
+            <li class="clean-list-item">
+                <span class="clean-list-label">
+                    <a href="{% url 'card_detail' stmt.card_id %}">{{ stmt.card.nickname }}</a>
+                    <span class="muted"> · not itemised — categories not invented</span>
+                </span>
+                <span class="clean-list-value">₹{{ stmt.total_amount_due }}</span>
+            </li>
+            {% endfor %}
+        </ul>
+    </div>
     {% endif %}
-    <p><a href="{% url 'card_list' %}">Back to credit cards</a></p>
 </section>
 {% endblock %}

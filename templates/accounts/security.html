@@ -2,17 +2,46 @@
 {% block title %}Security &amp; MFA — Family Finance Vault{% endblock %}
 {% block content %}
 <section aria-labelledby="security-heading">
-    <h1 id="security-heading">Account security &amp; audit trail</h1>
-    <div class="card">
-        <h2>Two-factor authentication (TOTP)</h2>
-        {% if mfa_device %}
-        <p><span class="badge">Enabled</span> · Unused recovery codes remaining: <strong>{{ unused_recovery_count }}</strong></p>
-        <p><a href="{% url 'mfa_disable' %}">{% if mandatory_mfa_enabled %}Reset / re-enroll two-factor authentication{% else %}Disable two-factor authentication{% endif %}</a></p>
-        {% else %}
-        <p><span class="badge badge-inactive">Not enabled</span> — {% if mandatory_mfa_enabled %}Required before accessing household financial records.{% else %}Strongly recommended before storing real household financial records.{% endif %}</p>
-        <p><a href="{% url 'mfa_setup' %}">Enable authenticator app (TOTP)</a></p>
-        {% endif %}
-        <p><a href="{% url 'password_change' %}">Change password</a></p>
+    <header class="page-header">
+        <div class="page-header-copy">
+            <p class="page-eyebrow">Household Protection</p>
+            <h1 id="security-heading">Account security &amp; audit trail</h1>
+            <p class="page-subtitle">Manage two-factor authentication, account credentials, and immutable household activity history.</p>
+        </div>
+    </header>
+
+    <div class="split-grid">
+        <div class="card">
+            <div class="card-header-row">
+                <h2>Two-factor authentication (TOTP)</h2>
+                {% if mfa_device %}
+                <span class="badge">Enabled</span>
+                {% else %}
+                <span class="badge badge-inactive">Not enabled</span>
+                {% endif %}
+            </div>
+            {% if mfa_device %}
+            <p>Unused recovery codes remaining: <strong>{{ unused_recovery_count }}</strong></p>
+            <div class="actions-row">
+                <a href="{% url 'mfa_disable' %}">{% if mandatory_mfa_enabled %}Reset / re-enroll two-factor authentication{% else %}Disable two-factor authentication{% endif %}</a>
+            </div>
+            {% else %}
+            <p class="muted">{% if mandatory_mfa_enabled %}Required before accessing household financial records.{% else %}Strongly recommended before storing real household financial records.{% endif %}</p>
+            <div class="actions-row">
+                <a href="{% url 'mfa_setup' %}" class="btn-primary">Enable authenticator app (TOTP)</a>
+            </div>
+            {% endif %}
+        </div>
+
+        <div class="card">
+            <div class="card-header-row">
+                <h2>Password &amp; session protection</h2>
+            </div>
+            <p class="muted">Keep your household login unique and update it immediately if a shared device is compromised.</p>
+            <div class="actions-row">
+                <a href="{% url 'password_change' %}" class="btn-primary">Change password</a>
+            </div>
+        </div>
     </div>
 
     <h2>Recent household audit events</h2>
@@ -33,7 +62,7 @@
                 <tr>
                     <td>{{ ev.created_at }}</td>
                     <td>{{ ev.actor.username|default:"System" }}</td>
-                    <td>{{ ev.action }}</td>
+                    <td><span class="badge badge-info">{{ ev.action }}</span></td>
                     <td>{{ ev.model_label }}</td>
                     <td>{{ ev.object_id|default:"—" }}</td>
                 </tr>
@@ -42,7 +71,9 @@
         </table>
     </div>
     {% else %}
-    <p>No audit events recorded yet.</p>
+    <div class="card">
+        <p class="empty-state">No audit events recorded yet.</p>
+    </div>
     {% endif %}
 </section>
 {% endblock %}

@@ -2,15 +2,26 @@
 {% block title %}Credit cards — Family Finance Vault{% endblock %}
 {% block content %}
 <section aria-labelledby="cards-heading">
-    <h1 id="cards-heading">Credit cards</h1>
-    <div class="card">
-        <p><strong>Total card outstanding:</strong> ₹{{ total_outstanding }}</p>
-        <p class="muted">Card purchases count as expenses once on purchase date. Paying a credit-card statement settles liability and reduces bank cash without counting as a second expense.</p>
+    <header class="page-header">
+        <div class="page-header-copy">
+            <p class="page-eyebrow">Cards &amp; Statements</p>
+            <h1 id="cards-heading">Credit cards</h1>
+            <p class="page-subtitle">Card purchases count as expenses once on purchase date. Paying a bill settles liability without creating a second expense.</p>
+        </div>
+        <div class="actions-row">
+            <a href="{% url 'card_add' %}" class="btn-primary">Add credit card</a>
+            <a href="{% url 'card_spending_report' %}">Monthly card spending report</a>
+        </div>
+    </header>
+
+    <div class="kpi-grid">
+        <div class="card kpi-card">
+            <span class="kpi-label">Total card outstanding</span>
+            <span class="kpi-value">₹{{ total_outstanding }}</span>
+            <span class="kpi-meta">{{ card_summaries|length }} tracked card{{ card_summaries|length|pluralize }}</span>
+        </div>
     </div>
-    <div class="actions-row">
-        <a href="{% url 'card_add' %}">Add credit card</a>
-        <a href="{% url 'card_spending_report' %}">Monthly card spending report</a>
-    </div>
+
     {% if card_summaries %}
     <div class="table-wrap">
         <table>
@@ -28,20 +39,22 @@
             <tbody>
                 {% for item in card_summaries %}
                 <tr>
-                    <td><a href="{% url 'card_detail' item.card.pk %}">{{ item.card.nickname }} (•••• {{ item.card.last_four }})</a></td>
+                    <td><a href="{% url 'card_detail' item.card.pk %}"><strong>{{ item.card.nickname }} (•••• {{ item.card.last_four }})</strong></a></td>
                     <td>{{ item.card.issuer }}</td>
                     <td>Day {{ item.card.statement_day }} / Day {{ item.card.due_day }}</td>
                     <td class="num">₹{{ item.statement_due }}</td>
                     <td class="num">₹{{ item.unbilled_spend }}</td>
                     <td class="num"><strong>₹{{ item.outstanding_balance }}</strong></td>
-                    <td>{{ item.card.get_status_display }}</td>
+                    <td><span class="badge {% if item.card.status != 'ACTIVE' %}badge-inactive{% else %}badge-info{% endif %}">{{ item.card.get_status_display }}</span></td>
                 </tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
     {% else %}
-    <p>No credit cards added yet.</p>
+    <div class="card">
+        <p class="empty-state">No credit cards added yet.</p>
+    </div>
     {% endif %}
 </section>
 {% endblock %}

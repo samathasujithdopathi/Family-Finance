@@ -2,19 +2,30 @@
 {% block title %}Import card CSV — Family Finance Vault{% endblock %}
 {% block content %}
 <section aria-labelledby="csv-heading">
-    <h1 id="csv-heading">Import credit-card purchases: {{ card.nickname }}</h1>
-    <p class="muted">Preview and validate rows before saving. Columns: <code>date,amount,category,merchant,description</code></p>
-    <form method="post" enctype="multipart/form-data">
-        {% csrf_token %}
-        {{ form.as_p }}
+    <header class="page-header">
+        <div class="page-header-copy">
+            <p class="page-eyebrow">Credit Cards · Data Import</p>
+            <h1 id="csv-heading">Import credit-card purchases: {{ card.nickname }}</h1>
+            <p class="page-subtitle">Preview and validate rows before saving. Columns: <code>date,amount,category,merchant,description</code></p>
+        </div>
         <div class="actions-row">
-            <button type="submit" name="action" value="preview">Preview &amp; validate</button>
-            {% if preview_rows %}
-            <button type="submit" name="action" value="commit">Confirm import</button>
-            {% endif %}
             <a href="{% url 'card_detail' card.pk %}">Cancel</a>
         </div>
-    </form>
+    </header>
+
+    <div class="card">
+        <form method="post" enctype="multipart/form-data" class="form-grid">
+            {% csrf_token %}
+            {{ form.as_p }}
+            <div class="form-actions">
+                <button type="submit" name="action" value="preview">Preview &amp; validate</button>
+                {% if preview_rows %}
+                <button type="submit" name="action" value="commit">Confirm import</button>
+                {% endif %}
+                <a href="{% url 'card_detail' card.pk %}" class="btn-secondary">Cancel</a>
+            </div>
+        </form>
+    </div>
 
     {% if preview_rows %}
     <h2>Preview ({{ preview_rows|length }} rows)</h2>
@@ -42,9 +53,9 @@
                         {% if row.errors %}
                         <span class="errorlist">{{ row.errors|join:" " }}</span>
                         {% elif row.is_duplicate %}
-                        Potential duplicate
+                        <span class="badge badge-warning">Potential duplicate</span>
                         {% else %}
-                        Ready
+                        <span class="badge">Ready</span>
                         {% endif %}
                     </td>
                 </tr>

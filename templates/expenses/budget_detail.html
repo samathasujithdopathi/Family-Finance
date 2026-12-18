@@ -2,18 +2,25 @@
 {% block title %}Monthly budget — Family Finance Vault{% endblock %}
 {% block content %}
 <section aria-labelledby="budget-heading">
-    <h1 id="budget-heading">Monthly budget ({{ report.selected_month }})</h1>
+    <header class="page-header">
+        <div class="page-header-copy">
+            <p class="page-eyebrow">Planning &amp; Limits</p>
+            <h1 id="budget-heading">Monthly budget ({{ report.selected_month }})</h1>
+            <p class="page-subtitle">Tracks actual spending by transaction date, including credit-card purchases.</p>
+        </div>
+        <div class="actions-row">
+            <a href="{% url 'budget_edit' %}?month={{ report.selected_month }}" class="btn-primary">{% if report.budget %}Edit budget{% else %}Create budget{% endif %}</a>
+            <a href="{% url 'budget_history' %}">Historical budget comparisons</a>
+        </div>
+    </header>
 
-    <form method="get" class="actions-row" aria-label="Select budget month">
-        <label for="month">Month</label>
-        <input id="month" name="month" type="month" value="{{ report.selected_month }}">
+    <form method="get" class="card toolbar-card toolbar-form" aria-label="Select budget month">
+        <div class="toolbar-field">
+            <label for="month">Month</label>
+            <input id="month" name="month" type="month" value="{{ report.selected_month }}">
+        </div>
         <button type="submit">View month</button>
     </form>
-
-    <div class="actions-row">
-        <a href="{% url 'budget_edit' %}?month={{ report.selected_month }}">{% if report.budget %}Edit budget{% else %}Create budget{% endif %}</a>
-        <a href="{% url 'budget_history' %}">Historical budget comparisons</a>
-    </div>
 
     {% if not report.budget %}
     <div class="card">
@@ -26,17 +33,48 @@
         </form>
     </div>
     {% else %}
+    <div class="kpi-grid">
+        <div class="card kpi-card">
+            <span class="kpi-label">Effective budget limit</span>
+            <span class="kpi-value">₹{{ report.effective_total }}</span>
+            <span class="kpi-meta">Planned: ₹{{ report.planned_total }}{% if report.budget.carry_forward_enabled %} + ₹{{ report.carry_forward_amount }} carry{% endif %}</span>
+        </div>
+        <div class="card kpi-card">
+            <span class="kpi-label">Actual expenses</span>
+            <span class="kpi-value"><a href="{% url 'expense_list' %}?month={{ report.selected_month }}">₹{{ report.actual_total }}</a></span>
+            <span class="kpi-meta">Incl. card purchases · excl. settlements</span>
+        </div>
+        <div class="card kpi-card">
+            <span class="kpi-label">Remaining budget</span>
+            <span class="kpi-value {% if report.remaining_total < 0 %}val-negative{% else %}val-positive{% endif %}">₹{{ report.remaining_total }}</span>
+            <span class="kpi-meta">
+                {% if report.alert_status == "EXCEEDED" %}
+                <span class="badge badge-danger">Exceeded budget</span>
+                {% elif report.alert_status == "APPROACHING" %}
+                <span class="badge badge-warning">Approaching limit (&ge; {{ report.budget.alert_threshold_percent }}%)</span>
+                {% else %}
+                <span class="badge">Within budget</span>
+                {% endif %}
+            </span>
+        </div>
+        <div class="card kpi-card">
+            <span class="kpi-label">Utilisation</span>
+            <span class="kpi-value">{{ report.utilisation_percent }}%</span>
+            <span class="kpi-meta">Alert threshold {{ report.budget.alert_threshold_percent }}%</span>
+        </div>
+    </div>
+
     <div class="card">
-        <p>
-            <strong>Status:</strong>
+        <div class="card-header-row">
+            <h2>Budget breakdown</h2>
             {% if report.alert_status == "EXCEEDED" %}
-            <span class="badge badge-inactive">Exceeded budget</span>
+            <span class="badge badge-danger">Exceeded budget</span>
             {% elif report.alert_status == "APPROACHING" %}
-            <span class="badge">Approaching limit (&ge; {{ report.budget.alert_threshold_percent }}%)</span>
+            <span class="badge badge-warning">Approaching limit (&ge; {{ report.budget.alert_threshold_percent }}%)</span>
             {% else %}
             <span class="badge">Within budget</span>
             {% endif %}
-        </p>
+        </div>
         <dl>
             <dt>Planned base budget</dt>
             <dd>₹{{ report.planned_total }}</dd>
@@ -53,6 +91,15 @@
             <dt>Utilisation</dt>
             <dd>{{ report.utilisation_percent }}%</dd>
         </dl>
+        <div class="meter-block">
+            <div class="meter-header">
+                <span class="muted">Overall limit consumption</span>
+                <span>{{ report.utilisation_percent }}%</span>
+            </div>
+            <progress class="meter {% if report.alert_status == 'EXCEEDED' %}meter-danger{% elif report.alert_status == 'APPROACHING' %}meter-warn{% endif %}" max="100" value="{{ report.utilisation_percent }}">
+                {{ report.utilisation_percent }}%
+            </progress>
+        </div>
     </div>
     {% endif %}
 
@@ -82,14 +129,20 @@
                     <td class="num">₹{{ row.actual_spent }}</td>
                     <td class="num">₹{{ row.remaining }}</td>
                     <td class="num">{{ row.utilisation_percent }}%</td>
-                    <td>{{ row.alert_status }}</td>
+                    <td>
+                        <span class="badge {% if row.alert_status == 'EXCEEDED' %}badge-danger{% elif row.alert_status == 'APPROACHING' %}badge-warning{% elif row.alert_status == 'UNBUDGETED' %}badge-inactive{% endif %}">
+                            {{ row.alert_status }}
+                        </span>
+                    </td>
                 </tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
     {% else %}
-    <p>No category limits or expenses recorded for {{ report.selected_month }}.</p>
+    <div class="card">
+        <p class="empty-state">No category limits or expenses recorded for {{ report.selected_month }}.</p>
+    </div>
     {% endif %}
 </section>
 {% endblock %}

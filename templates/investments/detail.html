@@ -2,13 +2,22 @@
 {% block title %}{{ investment.name }} — Investments — Family Finance Vault{% endblock %}
 {% block content %}
 <section aria-labelledby="inv-detail-heading">
-    <h1 id="inv-detail-heading">{{ investment.name }}</h1>
-    <div class="actions-row">
-        <a href="{% url 'investment_edit' investment.pk %}">Edit investment</a>
-        <a href="{% url 'investment_list' %}">All investments</a>
-    </div>
+    <header class="page-header">
+        <div class="page-header-copy">
+            <p class="page-eyebrow">{{ investment.get_asset_type_display }} · {{ investment.provider_name|default:"Holding" }}</p>
+            <h1 id="inv-detail-heading">{{ investment.name }}</h1>
+            <p class="page-subtitle">{{ investment.owner_member.username|default:"Shared household asset" }}{% if investment.account_reference %} · {{ investment.account_reference }}{% endif %}</p>
+        </div>
+        <div class="actions-row">
+            <a href="{% url 'investment_edit' investment.pk %}" class="btn-primary">Edit investment</a>
+            <a href="{% url 'investment_list' %}">All investments</a>
+        </div>
+    </header>
 
     <div class="card">
+        <div class="card-header-row">
+            <h2>Holding summary</h2>
+        </div>
         <dl>
             <dt>Asset type / Provider</dt>
             <dd>{{ investment.get_asset_type_display }} · {{ investment.provider_name|default:"—" }}</dd>
@@ -27,28 +36,38 @@
             <dt>Latest manual valuation</dt>
             <dd>{% if summary.latest_valuation %}<strong>₹{{ summary.latest_valuation.market_value }}</strong> on {{ summary.latest_valuation.valuation_date }} ({{ summary.latest_valuation.source_note }}){% else %}Not entered yet{% endif %}</dd>
             <dt>Simple unrealised gain/loss</dt>
-            <dd>{% if summary.unrealised_gain_loss is not None %}₹{{ summary.unrealised_gain_loss }} <small class="muted">(manual valuation minus net contributions; not time-weighted/annualised)</small>{% else %}—{% endif %}</dd>
+            <dd>{% if summary.unrealised_gain_loss is not None %}₹{{ summary.unrealised_gain_loss }} <span class="muted">(manual valuation minus net contributions; not time-weighted/annualised)</span>{% else %}—{% endif %}</dd>
         </dl>
     </div>
 
-    <div class="card">
-        <h2>Record investment transaction</h2>
-        <p class="muted">Contributions and purchases linked to a source account reduce tracked cash; withdrawals and payouts increase tracked cash.</p>
-        <form method="post" action="{% url 'investment_record_activity' investment.pk %}">
-            {% csrf_token %}
-            {{ activity_form.as_p }}
-            <button type="submit">Save transaction</button>
-        </form>
-    </div>
+    <div class="split-grid">
+        <div class="card">
+            <div class="card-header-row">
+                <h2>Record investment transaction</h2>
+            </div>
+            <p class="muted">Contributions and purchases linked to a source account reduce tracked cash; withdrawals and payouts increase tracked cash.</p>
+            <form method="post" action="{% url 'investment_record_activity' investment.pk %}" class="form-grid">
+                {% csrf_token %}
+                {{ activity_form.as_p }}
+                <div class="form-actions">
+                    <button type="submit">Save transaction</button>
+                </div>
+            </form>
+        </div>
 
-    <div class="card">
-        <h2>Record manual valuation snapshot</h2>
-        <p class="muted">Enter observed value from your broker/AMC/bank statement. No live market prices are fetched or assumed.</p>
-        <form method="post" action="{% url 'investment_record_valuation' investment.pk %}">
-            {% csrf_token %}
-            {{ valuation_form.as_p }}
-            <button type="submit">Save manual valuation</button>
-        </form>
+        <div class="card">
+            <div class="card-header-row">
+                <h2>Record manual valuation snapshot</h2>
+            </div>
+            <p class="muted">Enter observed value from your broker/AMC/bank statement. No live market prices are fetched or assumed.</p>
+            <form method="post" action="{% url 'investment_record_valuation' investment.pk %}" class="form-grid">
+                {% csrf_token %}
+                {{ valuation_form.as_p }}
+                <div class="form-actions">
+                    <button type="submit">Save manual valuation</button>
+                </div>
+            </form>
+        </div>
     </div>
 
     <h2>Transaction history</h2>
@@ -70,17 +89,19 @@
                 <tr>
                     <td>{{ act.activity_date }}</td>
                     <td>{{ act.get_activity_type_display }}</td>
-                    <td class="num">₹{{ act.amount }}</td>
+                    <td class="num"><strong>₹{{ act.amount }}</strong></td>
                     <td class="num">{{ act.units|default:"—" }}</td>
                     <td>{{ act.source_account.name|default:"—" }}</td>
-                    <td>{% if act.is_void %}Voided ({{ act.void_reason }}){% else %}<a href="{% url 'investment_activity_void' act.pk %}">Void</a>{% endif %}</td>
+                    <td>{% if act.is_void %}<span class="badge badge-inactive">Voided ({{ act.void_reason }})</span>{% else %}<a href="{% url 'investment_activity_void' act.pk %}">Void</a>{% endif %}</td>
                 </tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
     {% else %}
-    <p>No transactions recorded yet.</p>
+    <div class="card">
+        <p class="empty-state">No transactions recorded yet.</p>
+    </div>
     {% endif %}
 
     <h2>Manual valuation history</h2>
@@ -100,7 +121,7 @@
                 {% for val in valuations %}
                 <tr>
                     <td>{{ val.valuation_date }}</td>
-                    <td class="num">₹{{ val.market_value }}</td>
+                    <td class="num"><strong>₹{{ val.market_value }}</strong></td>
                     <td class="num">{{ val.units|default:"—" }}</td>
                     <td>{{ val.source_note }}</td>
                     <td>{{ val.created_by.username }}</td>
@@ -110,7 +131,9 @@
         </table>
     </div>
     {% else %}
-    <p>No valuation snapshots recorded yet.</p>
+    <div class="card">
+        <p class="empty-state">No valuation snapshots recorded yet.</p>
+    </div>
     {% endif %}
 </section>
 {% endblock %}

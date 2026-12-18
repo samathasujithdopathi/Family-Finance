@@ -2,32 +2,79 @@
 {% block title %}Investments — Family Finance Vault{% endblock %}
 {% block content %}
 <section aria-labelledby="investments-heading">
-    <h1 id="investments-heading">Investments &amp; valuations</h1>
+    <header class="page-header">
+        <div class="page-header-copy">
+            <p class="page-eyebrow">Wealth &amp; Assets</p>
+            <h1 id="investments-heading">Investments &amp; valuations</h1>
+            <p class="page-subtitle">Valuations are manually entered from your statements (no live market prices). Investment contributions are tracked separately from consumption expenses.</p>
+        </div>
+        <div class="actions-row">
+            <a href="{% url 'investment_add' %}" class="btn-primary">Add investment</a>
+        </div>
+    </header>
 
-    <div class="card">
-        <dl>
-            <dt>Total contributions / purchases</dt>
-            <dd>₹{{ portfolio.total_contributions }}</dd>
-            <dt>Total withdrawals</dt>
-            <dd>₹{{ portfolio.total_withdrawals }}</dd>
-            <dt>Net invested contributions</dt>
-            <dd>₹{{ portfolio.net_contributions }}</dd>
-            <dt>Dividends / interest recorded</dt>
-            <dd>₹{{ portfolio.total_dividends_interest }}</dd>
-            <dt>Realised gain/loss (recorded)</dt>
-            <dd>₹{{ portfolio.total_realised_gain_loss }}</dd>
-            <dt>Latest manually entered valuation ({{ portfolio.valued_count }} valued, {{ portfolio.unvalued_count }} unvalued)</dt>
-            <dd><strong>{% if portfolio.valued_count %}₹{{ portfolio.total_entered_valuation }}{% else %}No manual valuations entered yet{% endif %}</strong></dd>
-            <dt>Simple unrealised gain/loss (valued accounts)</dt>
-            <dd>{% if portfolio.total_unrealised_gain_loss is not None %}₹{{ portfolio.total_unrealised_gain_loss }}{% else %}—{% endif %}</dd>
-        </dl>
-        <p class="muted">
-            All valuations are manually entered from your statements (no live market prices). Unrealised gain/loss is simply latest entered valuation minus net contributions, and is not an annualised or time-weighted return. Investment contributions are not counted as ordinary consumption expenses.
-        </p>
+    <div class="kpi-grid">
+        <div class="card kpi-card">
+            <span class="kpi-label">Total contributions / purchases</span>
+            <span class="kpi-value">₹{{ portfolio.total_contributions }}</span>
+            <span class="kpi-meta">Withdrawals: ₹{{ portfolio.total_withdrawals }}</span>
+        </div>
+        <div class="card kpi-card">
+            <span class="kpi-label">Net invested contributions</span>
+            <span class="kpi-value">₹{{ portfolio.net_contributions }}</span>
+            <span class="kpi-meta">Realised P&amp;L: ₹{{ portfolio.total_realised_gain_loss }}</span>
+        </div>
+        <div class="card kpi-card">
+            <span class="kpi-label">Latest manual valuation</span>
+            <span class="kpi-value">{% if portfolio.valued_count %}₹{{ portfolio.total_entered_valuation }}{% else %}₹0.00{% endif %}</span>
+            <span class="kpi-meta">{{ portfolio.valued_count }} valued · {{ portfolio.unvalued_count }} unvalued</span>
+        </div>
+        <div class="card kpi-card">
+            <span class="kpi-label">Simple unrealised gain/loss</span>
+            <span class="kpi-value">{% if portfolio.total_unrealised_gain_loss is not None %}₹{{ portfolio.total_unrealised_gain_loss }}{% else %}—{% endif %}</span>
+            <span class="kpi-meta">Dividends/interest: ₹{{ portfolio.total_dividends_interest }}</span>
+        </div>
     </div>
 
-    <div class="actions-row">
-        <a href="{% url 'investment_add' %}">Add investment</a>
+    <div class="workspace-grid">
+        <div class="card">
+            <div class="card-header-row">
+                <h2>Portfolio accounting summary</h2>
+            </div>
+            <dl>
+                <dt>Total contributions / purchases</dt>
+                <dd>₹{{ portfolio.total_contributions }}</dd>
+                <dt>Total withdrawals</dt>
+                <dd>₹{{ portfolio.total_withdrawals }}</dd>
+                <dt>Net invested contributions</dt>
+                <dd>₹{{ portfolio.net_contributions }}</dd>
+                <dt>Dividends / interest recorded</dt>
+                <dd>₹{{ portfolio.total_dividends_interest }}</dd>
+                <dt>Realised gain/loss (recorded)</dt>
+                <dd>₹{{ portfolio.total_realised_gain_loss }}</dd>
+                <dt>Latest manually entered valuation ({{ portfolio.valued_count }} valued, {{ portfolio.unvalued_count }} unvalued)</dt>
+                <dd><strong>{% if portfolio.valued_count %}₹{{ portfolio.total_entered_valuation }}{% else %}No manual valuations entered yet{% endif %}</strong></dd>
+                <dt>Simple unrealised gain/loss (valued accounts)</dt>
+                <dd>{% if portfolio.total_unrealised_gain_loss is not None %}₹{{ portfolio.total_unrealised_gain_loss }}{% else %}—{% endif %}</dd>
+            </dl>
+            <p class="muted">Unrealised gain/loss equals latest entered valuation minus net contributions and is not an annualised or time-weighted return.</p>
+        </div>
+
+        {% if portfolio.annual_contributions %}
+        <div class="card">
+            <div class="card-header-row">
+                <h2>Annual contributions</h2>
+            </div>
+            <ul class="clean-list">
+                {% for row in portfolio.annual_contributions %}
+                <li class="clean-list-item">
+                    <span class="clean-list-label">{{ row.year }}</span>
+                    <span class="clean-list-value">₹{{ row.total }}</span>
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
     </div>
 
     <h2>Holdings</h2>
@@ -49,13 +96,13 @@
             <tbody>
                 {% for item in portfolio.summaries %}
                 <tr>
-                    <td><a href="{% url 'investment_detail' item.investment.pk %}">{{ item.investment.name }}</a>{% if item.investment.is_sip %} <span class="badge">SIP</span>{% endif %}{% if not item.investment.is_active %} <span class="badge badge-inactive">Inactive</span>{% endif %}</td>
+                    <td><a href="{% url 'investment_detail' item.investment.pk %}"><strong>{{ item.investment.name }}</strong></a>{% if item.investment.is_sip %} <span class="badge">SIP</span>{% endif %}{% if not item.investment.is_active %} <span class="badge badge-inactive">Inactive</span>{% endif %}</td>
                     <td>{{ item.investment.get_asset_type_display }}</td>
                     <td>{{ item.investment.owner_member.username|default:"Shared" }}</td>
                     <td class="num">₹{{ item.contributions }}</td>
                     <td class="num">₹{{ item.withdrawals }}</td>
                     <td class="num">₹{{ item.net_contributions }}</td>
-                    <td class="num">{% if item.latest_valuation %}₹{{ item.latest_valuation.market_value }} <small class="muted">({{ item.latest_valuation.valuation_date }})</small>{% else %}Not entered{% endif %}</td>
+                    <td class="num">{% if item.latest_valuation %}₹{{ item.latest_valuation.market_value }} <span class="muted">({{ item.latest_valuation.valuation_date }})</span>{% else %}Not entered{% endif %}</td>
                     <td class="num">{% if item.unrealised_gain_loss is not None %}₹{{ item.unrealised_gain_loss }}{% else %}—{% endif %}</td>
                 </tr>
                 {% endfor %}
@@ -63,7 +110,9 @@
         </table>
     </div>
     {% else %}
-    <p>No investments added yet.</p>
+    <div class="card">
+        <p class="empty-state">No investments added yet.</p>
+    </div>
     {% endif %}
 
     {% if portfolio.asset_allocation %}
@@ -90,15 +139,6 @@
             </tbody>
         </table>
     </div>
-    {% endif %}
-
-    {% if portfolio.annual_contributions %}
-    <h2>Annual contributions</h2>
-    <ul>
-        {% for row in portfolio.annual_contributions %}
-        <li>{{ row.year }}: ₹{{ row.total }}</li>
-        {% endfor %}
-    </ul>
     {% endif %}
 </section>
 {% endblock %}

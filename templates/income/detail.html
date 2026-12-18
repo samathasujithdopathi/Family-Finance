@@ -2,11 +2,33 @@
 {% block title %}Income details — Family Finance Vault{% endblock %}
 {% block content %}
 <section aria-labelledby="income-detail-heading">
-    <h1 id="income-detail-heading">Income details</h1>
+    <header class="page-header">
+        <div class="page-header-copy">
+            <p class="page-eyebrow">{{ entry.category.name }} · {{ entry.transaction_date }}</p>
+            <h1 id="income-detail-heading">Income details</h1>
+            <p class="page-subtitle">
+                {% if entry.is_void %}
+                <span class="badge badge-inactive">Voided</span> {{ entry.void_reason }}
+                {% else %}
+                <span class="badge">Active</span> · {{ entry.account.name }}
+                {% endif %}
+            </p>
+        </div>
+        <div class="actions-row">
+            {% if not entry.is_void %}
+            <a href="{% url 'income_edit' entry.pk %}" class="btn-primary">Edit</a>
+            <a href="{% url 'income_void' entry.pk %}">Void entry</a>
+            {% endif %}
+            <a href="{% url 'income_list' %}">Back to income list</a>
+        </div>
+    </header>
     <div class="card">
+        <div class="card-header-row">
+            <h2>Entry summary</h2>
+        </div>
         <dl>
             <dt>Amount</dt>
-            <dd>₹{{ entry.amount }}</dd>
+            <dd class="val-positive">₹{{ entry.amount }}</dd>
             <dt>Date</dt>
             <dd>{{ entry.transaction_date }}</dd>
             <dt>Category</dt>
@@ -28,13 +50,6 @@
             <dt>Status</dt>
             <dd>{% if entry.is_void %}Voided — {{ entry.void_reason }}{% else %}Active{% endif %}</dd>
         </dl>
-    </div>
-    <div class="actions-row">
-        {% if not entry.is_void %}
-        <a href="{% url 'income_edit' entry.pk %}">Edit</a>
-        <a href="{% url 'income_void' entry.pk %}">Void entry</a>
-        {% endif %}
-        <a href="{% url 'income_list' %}">Back to income list</a>
     </div>
 </section>
 {% endblock %}

@@ -2,14 +2,25 @@
 {% block title %}{% if entry %}Edit expense{% else %}Add expense{% endif %} — Family Finance Vault{% endblock %}
 {% block content %}
 <section aria-labelledby="expense-form-heading">
-    <h1 id="expense-form-heading">{% if entry %}Edit expense entry{% else %}Add expense entry{% endif %}</h1>
-    <form method="post" enctype="multipart/form-data">
-        {% csrf_token %}
-        {{ form.as_p }}
+    <header class="page-header">
+        <div class="page-header-copy">
+            <p class="page-eyebrow">Ledger · Expenses</p>
+            <h1 id="expense-form-heading">{% if entry %}Edit expense entry{% else %}Add expense entry{% endif %}</h1>
+            <p class="page-subtitle">Record cash, bank, UPI, or credit card purchases with optional private receipt attachments.</p>
+        </div>
         <div class="actions-row">
-            <button type="submit">Save expense</button>
             <a href="{% url 'expense_list' %}">Cancel</a>
         </div>
-    </form>
+    </header>
+    <div class="card">
+        <form method="post" enctype="multipart/form-data" class="form-grid">
+            {% csrf_token %}
+            {{ form.as_p }}
+            <div class="form-actions">
+                <button type="submit">Save expense</button>
+                <a href="{% url 'expense_list' %}" class="btn-secondary">Cancel</a>
+            </div>
+        </form>
+    </div>
 </section>
 {% endblock %}

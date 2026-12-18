@@ -2,16 +2,31 @@
 {% block title %}Edit budget ({{ selected_month }}) — Family Finance Vault{% endblock %}
 {% block content %}
 <section aria-labelledby="budget-form-heading">
-    <h1 id="budget-form-heading">{% if budget %}Edit{% else %}Create{% endif %} budget for {{ selected_month }}</h1>
-    <p class="muted">Editing this month's budget does not alter prior months or past expenses.</p>
+    <header class="page-header">
+        <div class="page-header-copy">
+            <p class="page-eyebrow">Planning &amp; Limits</p>
+            <h1 id="budget-form-heading">{% if budget %}Edit{% else %}Create{% endif %} budget for {{ selected_month }}</h1>
+            <p class="page-subtitle">Editing this month's budget does not alter prior months or past expenses.</p>
+        </div>
+        <div class="actions-row">
+            <a href="{% url 'budget_detail' %}?month={{ selected_month }}">Cancel</a>
+        </div>
+    </header>
     <form method="post">
         {% csrf_token %}
         <input type="hidden" name="target_month" value="{{ selected_month }}">
-        {{ form.non_field_errors }}
-        <p>{{ form.total_limit.label_tag }} {{ form.total_limit }} {{ form.total_limit.errors }}</p>
-        <p>{{ form.alert_threshold_percent.label_tag }} {{ form.alert_threshold_percent }} {{ form.alert_threshold_percent.errors }}</p>
-        <p>{{ form.carry_forward_enabled.label_tag }} {{ form.carry_forward_enabled }} <small class="muted">{{ form.carry_forward_enabled.help_text }}</small> {{ form.carry_forward_enabled.errors }}</p>
-        <p>{{ form.notes.label_tag }} {{ form.notes }} {{ form.notes.errors }}</p>
+        <div class="card">
+            <div class="card-header-row">
+                <h2>Monthly overall budget</h2>
+            </div>
+            {{ form.non_field_errors }}
+            <div class="form-grid">
+                <p>{{ form.total_limit.label_tag }} {{ form.total_limit }} {{ form.total_limit.errors }}</p>
+                <p>{{ form.alert_threshold_percent.label_tag }} {{ form.alert_threshold_percent }} {{ form.alert_threshold_percent.errors }}</p>
+                <p>{{ form.carry_forward_enabled.label_tag }} {{ form.carry_forward_enabled }} <small class="muted">{{ form.carry_forward_enabled.help_text }}</small> {{ form.carry_forward_enabled.errors }}</p>
+                <p>{{ form.notes.label_tag }} {{ form.notes }} {{ form.notes.errors }}</p>
+            </div>
+        </div>
 
         <h2>Category limits (optional)</h2>
         <div class="table-wrap">
@@ -26,7 +41,7 @@
                 <tbody>
                     {% for row in form.category_field_rows %}
                     <tr>
-                        <td>{{ row.category.name }}{% if not row.category.is_active %} <span class="badge badge-inactive">Inactive</span>{% endif %}</td>
+                        <td><strong>{{ row.category.name }}</strong>{% if not row.category.is_active %} <span class="badge badge-inactive">Inactive</span>{% endif %}</td>
                         <td><label class="sr-only" for="{{ row.limit_field.id_for_label }}">Monthly limit for {{ row.category.name }}</label>{{ row.limit_field }}{{ row.limit_field.errors }}</td>
                         <td><label class="sr-only" for="{{ row.cf_field.id_for_label }}">Carry forward {{ row.category.name }}</label>{{ row.cf_field }}{{ row.cf_field.errors }}</td>
                     </tr>

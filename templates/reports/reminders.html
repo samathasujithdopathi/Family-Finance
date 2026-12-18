@@ -2,15 +2,22 @@
 {% block title %}Reminders &amp; Calendar — Family Finance Vault{% endblock %}
 {% block content %}
 <section aria-labelledby="reminders-heading">
-    <h1 id="reminders-heading">Financial reminders &amp; upcoming commitments</h1>
-    <div class="actions-row">
-        {% if include_dismissed %}
-        <a href="{% url 'reminders' %}">Hide dismissed</a>
-        {% else %}
-        <a href="?show_dismissed=1">Show dismissed</a>
-        {% endif %}
-        <a href="{% url 'emi_calendar' %}">Full EMI calendar</a>
-    </div>
+    <header class="page-header">
+        <div class="page-header-copy">
+            <p class="page-eyebrow">Schedule &amp; Thresholds</p>
+            <h1 id="reminders-heading">Financial reminders &amp; upcoming commitments</h1>
+            <p class="page-subtitle">In-app reminders track EMIs, credit card statement bills, and budget utilisation thresholds.</p>
+        </div>
+        <div class="actions-row">
+            {% if include_dismissed %}
+            <a href="{% url 'reminders' %}">Hide dismissed</a>
+            {% else %}
+            <a href="?show_dismissed=1">Show dismissed</a>
+            {% endif %}
+            <a href="{% url 'emi_calendar' %}" class="btn-primary">Full EMI calendar</a>
+        </div>
+    </header>
+
     {% if reminders %}
     <div class="table-wrap">
         <table>
@@ -27,7 +34,11 @@
             <tbody>
                 {% for item in reminders %}
                 <tr>
-                    <td><strong>{{ item.state }}</strong></td>
+                    <td>
+                        <span class="badge {% if 'OVERDUE' in item.state or 'EXCEEDED' in item.state %}badge-danger{% elif 'APPROACH' in item.state or 'DUE' in item.state %}badge-warning{% elif item.state == 'DISMISSED' %}badge-inactive{% else %}badge-info{% endif %}">
+                            {{ item.state }}
+                        </span>
+                    </td>
                     <td>{{ item.category }}</td>
                     <td>{{ item.due_date }}</td>
                     <td>
@@ -37,7 +48,7 @@
                         <a href="{% url item.url_name %}">{{ item.title }}</a>
                         {% endif %}
                     </td>
-                    <td class="num">{% if item.amount is not None %}₹{{ item.amount }}{% else %}—{% endif %}</td>
+                    <td class="num">{% if item.amount is not None %}<strong>₹{{ item.amount }}</strong>{% else %}—{% endif %}</td>
                     <td>
                         {% if item.state == "DISMISSED" %}
                         <form method="post" action="{% url 'reminder_restore' %}">
@@ -53,7 +64,7 @@
                             <button type="submit">Dismiss</button>
                         </form>
                         {% else %}
-                        Settled
+                        <span class="badge">Settled</span>
                         {% endif %}
                     </td>
                 </tr>
@@ -62,7 +73,9 @@
         </table>
     </div>
     {% else %}
-    <p>No active reminders or alerts right now.</p>
+    <div class="card">
+        <p class="empty-state">No active reminders or alerts right now.</p>
+    </div>
     {% endif %}
 </section>
 {% endblock %}

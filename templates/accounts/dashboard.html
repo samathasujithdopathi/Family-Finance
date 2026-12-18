@@ -2,112 +2,253 @@
 {% block title %}Dashboard — Family Finance Vault{% endblock %}
 {% block content %}
 <section aria-labelledby="dashboard-heading">
-    <h1 id="dashboard-heading">Household dashboard ({{ period.label }})</h1>
-    <p class="muted">
-        {{ household.name }} · {{ request.user.username }} ({{ membership.get_role_display }})
-        {% if period.is_partial %} · <strong>Partial period</strong>{% endif %}
-    </p>
+    <header class="page-header">
+        <div class="page-header-copy">
+            <p class="page-eyebrow">
+                {{ household.name }} · {{ membership.get_role_display }}
+                {% if period.is_partial %} · Partial period{% endif %}
+            </p>
+            <h1 id="dashboard-heading">Household dashboard ({{ period.label }})</h1>
+            <p class="page-subtitle">
+                {{ period.start_date }} to {{ period.end_date }} · Signed in as {{ request.user.username }}
+                {% if period.is_partial %} · <span class="badge badge-info">Partial period</span>{% endif %}
+            </p>
+        </div>
+        <div class="actions-row">
+            <a href="{% url 'income_add' %}" class="btn-primary">Add income</a>
+            <a href="{% url 'expense_add' %}" class="btn-primary">Add expense</a>
+            <a href="{% url 'analytics' %}">Historical analytics</a>
+            <a href="{% url 'exports_hub' %}">Exports &amp; imports</a>
+        </div>
+    </header>
 
-    <form method="get" aria-label="Select dashboard period" class="card actions-row">
-        <label for="period">View
+    <form method="get" aria-label="Select dashboard period" class="card toolbar-card toolbar-form">
+        <div class="toolbar-field">
+            <label for="period">View</label>
             <select id="period" name="period">
                 <option value="month" {% if period.period_type == "month" %}selected{% endif %}>Month</option>
                 <option value="quarter" {% if period.period_type == "quarter" %}selected{% endif %}>Quarter</option>
                 <option value="year" {% if period.period_type == "year" %}selected{% endif %}>Calendar year</option>
                 <option value="fy" {% if period.period_type == "fy" %}selected{% endif %}>India FY (Apr–Mar)</option>
             </select>
-        </label>
-        <label for="month">Month <input id="month" name="month" type="month" value="{{ selected_month }}"></label>
-        <label for="year">Year <input id="year" name="year" type="number" min="1900" max="2200" value="{{ period.year }}"></label>
-        <label for="quarter">Quarter
+        </div>
+        <div class="toolbar-field">
+            <label for="month">Month</label>
+            <input id="month" name="month" type="month" value="{{ selected_month }}">
+        </div>
+        <div class="toolbar-field">
+            <label for="year">Year</label>
+            <input id="year" name="year" type="number" min="1900" max="2200" value="{{ period.year }}">
+        </div>
+        <div class="toolbar-field">
+            <label for="quarter">Quarter</label>
             <select id="quarter" name="quarter">
                 <option value="1" {% if period.quarter == 1 %}selected{% endif %}>Q1 (Jan–Mar)</option>
                 <option value="2" {% if period.quarter == 2 %}selected{% endif %}>Q2 (Apr–Jun)</option>
                 <option value="3" {% if period.quarter == 3 %}selected{% endif %}>Q3 (Jul–Sep)</option>
                 <option value="4" {% if period.quarter == 4 %}selected{% endif %}>Q4 (Oct–Dec)</option>
             </select>
-        </label>
-        <label for="fy">FY start <input id="fy" name="fy" type="number" min="1900" max="2200" value="{{ period.fy }}"></label>
+        </div>
+        <div class="toolbar-field">
+            <label for="fy">FY start</label>
+            <input id="fy" name="fy" type="number" min="1900" max="2200" value="{{ period.fy }}">
+        </div>
         <button type="submit">Update view</button>
     </form>
 
-    <section aria-label="Cash flow and surplus" class="card">
-        <h2>Period summary ({{ period.start_date }} to {{ period.end_date }})</h2>
-        <dl>
-            <dt>Total combined income</dt>
-            <dd><a href="{% url 'income_list' %}?start={{ period.start_date|date:'Y-m-d' }}&end={{ period.end_date|date:'Y-m-d' }}">₹{{ total_income }}</a></dd>
-            <dt>Total expenses (incl. credit-card purchases)</dt>
-            <dd><a href="{% url 'expense_list' %}?start={{ period.start_date|date:'Y-m-d' }}&end={{ period.end_date|date:'Y-m-d' }}">₹{{ total_expenses }}</a> <small class="muted">(Cash/bank: ₹{{ summary.cash_bank_expenses }}, Card: ₹{{ summary.credit_card_expenses }})</small></dd>
-            <dt>Net cash flow (income minus expenses)</dt>
-            <dd>₹{{ net_cash_flow }}</dd>
-            <dt>EMI payments / commitments in period</dt>
-            <dd><a href="{% url 'emi_calendar' %}">₹{{ summary.emi_paid_total }} paid / ₹{{ summary.emi_scheduled_total }} scheduled</a></dd>
-            <dt>Investment contributions in period</dt>
-            <dd><a href="{% url 'investment_list' %}">₹{{ summary.investment_contributions_period }}</a></dd>
-            <dt>Estimated surplus (income − expenses − EMIs − investments)</dt>
-            <dd><strong>₹{{ summary.estimated_surplus }}</strong> <small class="muted">(Assumes all expenses, EMIs, and investments are recorded; card bill settlements excluded to prevent double-counting.)</small></dd>
-            <dt>Budget remaining</dt>
-            <dd>
-                {% if summary.has_budget %}
-                <a href="{% url 'budget_detail' %}?month={{ selected_month }}">₹{{ summary.budget_remaining }}</a>
-                <small class="muted">(of ₹{{ summary.budget_planned }} planned · {{ summary.budget_status }}{% if summary.budget_is_partial %} · {{ summary.budget_budgeted_months }}/{{ summary.budget_total_months }} months budgeted{% endif %}{% if summary.budget_unbudgeted_expenses > 0 %}; ₹{{ summary.budget_unbudgeted_expenses }} unbudgeted month expenses excluded{% endif %})</small>
+    <div class="kpi-grid" aria-label="Headline household figures">
+        <div class="card kpi-card">
+            <span class="kpi-label">Tracked available cash</span>
+            <span class="kpi-value">
+                {% if summary.has_active_accounts %}
+                <a href="{% url 'finance_accounts' %}">₹{{ active_tracked_cash }}</a>
                 {% else %}
-                <a href="{% url 'budget_edit' %}?month={{ selected_month }}">No budget configured for {{ period.label }}</a>
+                <a href="{% url 'account_add' %}">₹0.00</a>
                 {% endif %}
-            </dd>
-        </dl>
-    </section>
-
-    <section aria-label="Cash, liabilities, investments and net worth" class="card">
-        <h2>Current position: cash, liabilities, investments &amp; net worth</h2>
-        <dl>
-            <dt>Tracked available cash (active accounts)</dt>
-            <dd>{% if summary.has_active_accounts %}<a href="{% url 'finance_accounts' %}">₹{{ active_tracked_cash }}</a>{% else %}<a href="{% url 'account_add' %}">No active cash/bank accounts recorded</a>{% endif %}</dd>
-            <dt>Current investment valuation ({{ summary.investment_valued_count }} valued, {{ summary.investment_unvalued_count }} unvalued)</dt>
-            <dd><a href="{% url 'investment_list' %}">₹{{ summary.current_investment_valuation }}</a> <small class="muted">(Total contributions: ₹{{ summary.total_investment_contributions }}; manual valuations only)</small></dd>
-            <dt>Total loan principal outstanding</dt>
-            <dd><a href="{% url 'loan_list' %}">₹{{ summary.total_loan_outstanding }}</a></dd>
-            <dt>Credit card outstanding</dt>
-            <dd><a href="{% url 'card_list' %}">₹{{ summary.credit_card_outstanding }}</a></dd>
-            <dt>Estimated net worth (cash + manual valuations − loans − cards)</dt>
-            <dd><strong>₹{{ summary.net_worth }}</strong></dd>
-        </dl>
-    </section>
-
-    <div class="actions-row">
-        <a href="{% url 'income_add' %}">Add income</a>
-        <a href="{% url 'expense_add' %}">Add expense</a>
-        <a href="{% url 'analytics' %}">Historical analytics</a>
-        <a href="{% url 'exports_hub' %}">Exports &amp; imports</a>
+            </span>
+            <span class="kpi-meta">
+                {% if summary.has_active_accounts %}
+                Active cash &amp; bank accounts
+                {% else %}
+                <a href="{% url 'account_add' %}">No active cash/bank accounts recorded</a>
+                {% endif %}
+            </span>
+        </div>
+        <div class="card kpi-card">
+            <span class="kpi-label">Total combined income</span>
+            <span class="kpi-value">
+                <a href="{% url 'income_list' %}?start={{ period.start_date|date:'Y-m-d' }}&end={{ period.end_date|date:'Y-m-d' }}" class="val-positive">₹{{ total_income }}</a>
+            </span>
+            <span class="kpi-meta">{{ period.label }} inflow</span>
+        </div>
+        <div class="card kpi-card">
+            <span class="kpi-label">Total expenses</span>
+            <span class="kpi-value">
+                <a href="{% url 'expense_list' %}?start={{ period.start_date|date:'Y-m-d' }}&end={{ period.end_date|date:'Y-m-d' }}">₹{{ total_expenses }}</a>
+            </span>
+            <span class="kpi-meta">Cash/bank: ₹{{ summary.cash_bank_expenses }} · Card: ₹{{ summary.credit_card_expenses }}</span>
+        </div>
+        <div class="card kpi-card">
+            <span class="kpi-label">Estimated net worth</span>
+            <span class="kpi-value">₹{{ summary.net_worth }}</span>
+            <span class="kpi-meta">Cash + manual valuations − loans − cards</span>
+        </div>
     </div>
 
-    {% if summary.upcoming_card_bills %}
-    <h2>Upcoming / unpaid credit card bills</h2>
-    <ul>
-        {% for stmt in summary.upcoming_card_bills %}
-        <li><a href="{% url 'card_detail' stmt.card_id %}">{{ stmt.card.nickname }} — ₹{{ stmt.remaining_due }} due {{ stmt.due_date }} ({{ stmt.effective_status }})</a></li>
-        {% endfor %}
-    </ul>
-    {% endif %}
+    <div class="workspace-grid">
+        <section aria-label="Cash flow and surplus" class="card">
+            <div class="card-header-row">
+                <h2>Period summary ({{ period.start_date }} to {{ period.end_date }})</h2>
+                {% if summary.has_budget %}
+                <span class="badge {% if summary.budget_status == 'EXCEEDED' %}badge-danger{% elif summary.budget_status == 'APPROACHING' %}badge-warning{% endif %}">{{ summary.budget_status }}</span>
+                {% endif %}
+            </div>
+            <dl>
+                <dt>Total combined income</dt>
+                <dd><a href="{% url 'income_list' %}?start={{ period.start_date|date:'Y-m-d' }}&end={{ period.end_date|date:'Y-m-d' }}">₹{{ total_income }}</a></dd>
+                <dt>Total expenses (incl. credit-card purchases)</dt>
+                <dd><a href="{% url 'expense_list' %}?start={{ period.start_date|date:'Y-m-d' }}&end={{ period.end_date|date:'Y-m-d' }}">₹{{ total_expenses }}</a></dd>
+                <dt>Cash/bank vs credit card split</dt>
+                <dd class="muted">₹{{ summary.cash_bank_expenses }} cash/bank · ₹{{ summary.credit_card_expenses }} card</dd>
+                <dt>Net cash flow (income minus expenses)</dt>
+                <dd class="{% if net_cash_flow < 0 %}val-negative{% else %}val-positive{% endif %}">₹{{ net_cash_flow }}</dd>
+                <dt>EMI payments / commitments in period</dt>
+                <dd><a href="{% url 'emi_calendar' %}">₹{{ summary.emi_paid_total }} paid / ₹{{ summary.emi_scheduled_total }} scheduled</a></dd>
+                <dt>Investment contributions in period</dt>
+                <dd><a href="{% url 'investment_list' %}">₹{{ summary.investment_contributions_period }}</a></dd>
+                <dt>Estimated surplus (income − expenses − EMIs − investments)</dt>
+                <dd><strong>₹{{ summary.estimated_surplus }}</strong></dd>
+                <dt>Budget remaining</dt>
+                <dd>
+                    {% if summary.has_budget %}
+                    <a href="{% url 'budget_detail' %}?month={{ selected_month }}">₹{{ summary.budget_remaining }}</a>
+                    <span class="muted">(of ₹{{ summary.budget_planned }} planned{% if summary.budget_is_partial %} · {{ summary.budget_budgeted_months }}/{{ summary.budget_total_months }} months budgeted{% endif %}{% if summary.budget_unbudgeted_expenses > 0 %}; ₹{{ summary.budget_unbudgeted_expenses }} unbudgeted month expenses excluded{% endif %})</span>
+                    {% else %}
+                    <a href="{% url 'budget_edit' %}?month={{ selected_month }}">No budget configured for {{ period.label }}</a>
+                    {% endif %}
+                </dd>
+            </dl>
+            {% if summary.has_budget and summary.budget_planned > 0 %}
+            <div class="meter-block">
+                <div class="meter-header">
+                    <span class="muted">Budget utilisation</span>
+                    <span>₹{{ summary.budget_actual_applicable }} / ₹{{ summary.budget_planned }}</span>
+                </div>
+                <progress class="meter {% if summary.budget_status == 'EXCEEDED' %}meter-danger{% elif summary.budget_status == 'APPROACHING' %}meter-warn{% endif %}" max="{{ summary.budget_planned }}" value="{{ summary.budget_actual_applicable }}">
+                    ₹{{ summary.budget_actual_applicable }} of ₹{{ summary.budget_planned }}
+                </progress>
+            </div>
+            {% endif %}
+            <p class="muted">Assumes all expenses, EMIs, and investments are recorded; card bill settlements are excluded to prevent double-counting.</p>
+        </section>
 
-    <h2>Upcoming financial commitments &amp; alerts</h2>
-    <ul>
-        {% for item in summary.reminders %}
-        <li>[{{ item.state }}] {{ item.due_date }} — {{ item.title }}{% if item.amount is not None %} (₹{{ item.amount }}){% endif %}</li>
-        {% empty %}
-        <li>No upcoming reminders or alerts in the next 14 days.</li>
-        {% endfor %}
-    </ul>
+        <section aria-label="Cash, liabilities, investments and net worth" class="card">
+            <div class="card-header-row">
+                <h2>Current position: cash, liabilities, investments &amp; net worth</h2>
+            </div>
+            <dl>
+                <dt>Tracked available cash (active accounts)</dt>
+                <dd>{% if summary.has_active_accounts %}<a href="{% url 'finance_accounts' %}">₹{{ active_tracked_cash }}</a>{% else %}<a href="{% url 'account_add' %}">No active cash/bank accounts recorded</a>{% endif %}</dd>
+                <dt>Current investment valuation</dt>
+                <dd>
+                    <a href="{% url 'investment_list' %}">₹{{ summary.current_investment_valuation }}</a>
+                    <span class="muted">({{ summary.investment_valued_count }} valued, {{ summary.investment_unvalued_count }} unvalued · Contributions: ₹{{ summary.total_investment_contributions }}; manual valuations only)</span>
+                </dd>
+                <dt>Total loan principal outstanding</dt>
+                <dd><a href="{% url 'loan_list' %}">₹{{ summary.total_loan_outstanding }}</a></dd>
+                <dt>Credit card outstanding</dt>
+                <dd><a href="{% url 'card_list' %}">₹{{ summary.credit_card_outstanding }}</a></dd>
+                <dt>Estimated net worth</dt>
+                <dd><strong>₹{{ summary.net_worth }}</strong></dd>
+            </dl>
 
-    <h2>Income breakdown</h2>
-    <ul>{% for row in income_breakdown %}<li><a href="{% url 'income_list' %}?start={{ period.start_date|date:'Y-m-d' }}&end={{ period.end_date|date:'Y-m-d' }}&category={{ row.category_id }}">{{ row.category_name }}: ₹{{ row.total }}</a></li>{% empty %}<li>No income recorded for this period.</li>{% endfor %}</ul>
+            {% if summary.upcoming_card_bills %}
+            <div class="meter-block">
+                <h3>Upcoming / unpaid credit card bills</h3>
+                <ul class="clean-list">
+                    {% for stmt in summary.upcoming_card_bills %}
+                    <li class="clean-list-item">
+                        <span class="clean-list-label">
+                            <a href="{% url 'card_detail' stmt.card_id %}">{{ stmt.card.nickname }}</a>
+                            <span class="muted"> · Due {{ stmt.due_date }}</span>
+                            <span class="badge {% if stmt.effective_status == 'OVERDUE' %}badge-danger{% else %}badge-warning{% endif %}">{{ stmt.effective_status }}</span>
+                        </span>
+                        <span class="clean-list-value">₹{{ stmt.remaining_due }}</span>
+                    </li>
+                    {% endfor %}
+                </ul>
+            </div>
+            {% endif %}
+        </section>
+    </div>
 
-    <h2>Expense breakdown</h2>
-    <ul>{% for row in expense_breakdown %}<li><a href="{% url 'expense_list' %}?start={{ period.start_date|date:'Y-m-d' }}&end={{ period.end_date|date:'Y-m-d' }}&category={{ row.category_id }}">{{ row.category_name }}: ₹{{ row.total }}</a></li>{% empty %}<li>No expenses recorded for this period.</li>{% endfor %}</ul>
+    <div class="cards-grid-3">
+        <section class="card" aria-labelledby="dash-reminders-heading">
+            <div class="card-header-row">
+                <h2 id="dash-reminders-heading">Upcoming financial commitments &amp; alerts</h2>
+                <a href="{% url 'reminders' %}">View all</a>
+            </div>
+            {% if summary.reminders %}
+            <ul class="clean-list">
+                {% for item in summary.reminders %}
+                <li class="clean-list-item">
+                    <span class="clean-list-label">
+                        <span class="badge {% if 'OVERDUE' in item.state or 'EXCEEDED' in item.state %}badge-danger{% elif 'APPROACH' in item.state or 'DUE' in item.state %}badge-warning{% else %}badge-info{% endif %}">{{ item.state }}</span>
+                        {{ item.title }}
+                        <span class="muted"> · {{ item.due_date }}</span>
+                    </span>
+                    {% if item.amount is not None %}
+                    <span class="clean-list-value">₹{{ item.amount }}</span>
+                    {% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="empty-state">No upcoming reminders or alerts in the next 14 days.</p>
+            {% endif %}
+        </section>
 
-    <form method="post" action="{% url 'logout' %}">
-        {% csrf_token %}
-        <button type="submit">Log out</button>
-    </form>
+        <section class="card" aria-labelledby="dash-income-heading">
+            <div class="card-header-row">
+                <h2 id="dash-income-heading">Income breakdown</h2>
+                <a href="{% url 'income_list' %}?start={{ period.start_date|date:'Y-m-d' }}&end={{ period.end_date|date:'Y-m-d' }}">All entries</a>
+            </div>
+            {% if income_breakdown %}
+            <ul class="clean-list">
+                {% for row in income_breakdown %}
+                <li class="clean-list-item">
+                    <span class="clean-list-label">
+                        <a href="{% url 'income_list' %}?start={{ period.start_date|date:'Y-m-d' }}&end={{ period.end_date|date:'Y-m-d' }}&category={{ row.category_id }}">{{ row.category_name }}</a>
+                    </span>
+                    <span class="clean-list-value val-positive">₹{{ row.total }}</span>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="empty-state">No income recorded for this period.</p>
+            {% endif %}
+        </section>
+
+        <section class="card" aria-labelledby="dash-expense-heading">
+            <div class="card-header-row">
+                <h2 id="dash-expense-heading">Expense breakdown</h2>
+                <a href="{% url 'expense_list' %}?start={{ period.start_date|date:'Y-m-d' }}&end={{ period.end_date|date:'Y-m-d' }}">All entries</a>
+            </div>
+            {% if expense_breakdown %}
+            <ul class="clean-list">
+                {% for row in expense_breakdown %}
+                <li class="clean-list-item">
+                    <span class="clean-list-label">
+                        <a href="{% url 'expense_list' %}?start={{ period.start_date|date:'Y-m-d' }}&end={{ period.end_date|date:'Y-m-d' }}&category={{ row.category_id }}">{{ row.category_name }}</a>
+                    </span>
+                    <span class="clean-list-value">₹{{ row.total }}</span>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="empty-state">No expenses recorded for this period.</p>
+            {% endif %}
+        </section>
+    </div>
 </section>
 {% endblock %}

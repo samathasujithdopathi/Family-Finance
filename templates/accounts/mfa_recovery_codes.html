@@ -2,15 +2,27 @@
 {% block title %}Save recovery codes — Family Finance Vault{% endblock %}
 {% block content %}
 <section aria-labelledby="recovery-heading">
-    <h1 id="recovery-heading">Two-factor authentication enabled</h1>
+    <header class="page-header">
+        <div class="page-header-copy">
+            <p class="page-eyebrow">Recovery Backup</p>
+            <h1 id="recovery-heading">Two-factor authentication enabled</h1>
+            <p class="page-subtitle">Store these single-use recovery codes in a safe offline location before leaving this screen.</p>
+        </div>
+    </header>
     <div class="card">
+        <div class="card-header-row">
+            <h2>Single-use recovery codes</h2>
+            <span class="badge badge-warning">Shown once only</span>
+        </div>
         <p><strong>Save these single-use recovery codes offline right now.</strong> They will not be shown again.</p>
-        <ul>
+        <ul class="codes-grid">
             {% for code in recovery_codes %}
             <li><code>{{ code }}</code></li>
             {% endfor %}
         </ul>
+        <div class="actions-row">
+            <a href="{% url 'security_settings' %}" class="btn-primary">Continue to security settings</a>
+        </div>
     </div>
-    <p><a href="{% url 'security_settings' %}">Continue to security settings</a></p>
 </section>
 {% endblock %}

@@ -2,16 +2,31 @@
 {% block title %}Loans &amp; EMIs — Family Finance Vault{% endblock %}
 {% block content %}
 <section aria-labelledby="loans-heading">
-    <h1 id="loans-heading">Loans &amp; EMIs</h1>
-    <div class="card">
-        <p><strong>Active loan principal outstanding:</strong> ₹{{ total_outstanding }}</p>
-        <p><strong>Total scheduled monthly EMI (active loans):</strong> ₹{{ total_emi_commitment }}</p>
-        <p class="muted">EMI payments are debt outflows separate from ordinary discretionary expenses.</p>
+    <header class="page-header">
+        <div class="page-header-copy">
+            <p class="page-eyebrow">Liabilities &amp; Debt</p>
+            <h1 id="loans-heading">Loans &amp; EMIs</h1>
+            <p class="page-subtitle">EMI payments are debt outflows tracked separately from ordinary consumption expenses.</p>
+        </div>
+        <div class="actions-row">
+            <a href="{% url 'loan_add' %}" class="btn-primary">Add loan</a>
+            <a href="{% url 'emi_calendar' %}">Upcoming EMI calendar</a>
+        </div>
+    </header>
+
+    <div class="kpi-grid">
+        <div class="card kpi-card">
+            <span class="kpi-label">Active loan principal outstanding</span>
+            <span class="kpi-value">₹{{ total_outstanding }}</span>
+            <span class="kpi-meta">{{ loans|length }} loan account{{ loans|length|pluralize }}</span>
+        </div>
+        <div class="card kpi-card">
+            <span class="kpi-label">Scheduled monthly EMI (active)</span>
+            <span class="kpi-value">₹{{ total_emi_commitment }}</span>
+            <span class="kpi-meta">Recurring monthly commitment</span>
+        </div>
     </div>
-    <div class="actions-row">
-        <a href="{% url 'loan_add' %}">Add loan</a>
-        <a href="{% url 'emi_calendar' %}">Upcoming EMI calendar</a>
-    </div>
+
     {% if loans %}
     <div class="table-wrap">
         <table>
@@ -30,21 +45,23 @@
             <tbody>
                 {% for loan in loans %}
                 <tr>
-                    <td><a href="{% url 'loan_detail' loan.pk %}">{{ loan.name }}</a>{% if loan.lender_name %} <small class="muted">({{ loan.lender_name }})</small>{% endif %}</td>
+                    <td><a href="{% url 'loan_detail' loan.pk %}"><strong>{{ loan.name }}</strong></a>{% if loan.lender_name %} <span class="muted">({{ loan.lender_name }})</span>{% endif %}</td>
                     <td>{{ loan.get_loan_type_display }}</td>
                     <td>{% if loan.annual_interest_rate is not None %}{{ loan.annual_interest_rate }}% ({{ loan.get_interest_rate_type_display }}){% else %}{{ loan.get_interest_rate_type_display }}{% endif %}</td>
                     <td class="num">₹{{ loan.original_principal }}</td>
                     <td class="num"><strong>₹{{ loan.current_outstanding_principal }}</strong></td>
                     <td class="num">₹{{ loan.emi_amount }}</td>
                     <td>{{ loan.next_due_date|default:"—" }}</td>
-                    <td>{{ loan.get_status_display }}</td>
+                    <td><span class="badge {% if loan.status != 'ACTIVE' %}badge-inactive{% else %}badge-info{% endif %}">{{ loan.get_status_display }}</span></td>
                 </tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
     {% else %}
-    <p>No loans recorded yet.</p>
+    <div class="card">
+        <p class="empty-state">No loans recorded yet.</p>
+    </div>
     {% endif %}
 </section>
 {% endblock %}

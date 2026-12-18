@@ -2,14 +2,25 @@
 {% block title %}{% if entry %}Edit income{% else %}Add income{% endif %} — Family Finance Vault{% endblock %}
 {% block content %}
 <section aria-labelledby="income-form-heading">
-    <h1 id="income-form-heading">{% if entry %}Edit income entry{% else %}Add income entry{% endif %}</h1>
-    <form method="post">
-        {% csrf_token %}
-        {{ form.as_p }}
+    <header class="page-header">
+        <div class="page-header-copy">
+            <p class="page-eyebrow">Ledger · Income</p>
+            <h1 id="income-form-heading">{% if entry %}Edit income entry{% else %}Add income entry{% endif %}</h1>
+            <p class="page-subtitle">Income entries increase the selected receiving account's tracked cash balance.</p>
+        </div>
         <div class="actions-row">
-            <button type="submit">Save income</button>
             <a href="{% url 'income_list' %}">Cancel</a>
         </div>
-    </form>
+    </header>
+    <div class="card">
+        <form method="post" class="form-grid">
+            {% csrf_token %}
+            {{ form.as_p }}
+            <div class="form-actions">
+                <button type="submit">Save income</button>
+                <a href="{% url 'income_list' %}" class="btn-secondary">Cancel</a>
+            </div>
+        </form>
+    </div>
 </section>
 {% endblock %}

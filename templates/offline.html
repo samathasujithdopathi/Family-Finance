@@ -1,9 +1,23 @@
 {% extends "base.html" %}
 {% block title %}Offline — Family Finance Vault{% endblock %}
 {% block content %}
-<section aria-labelledby="offline-heading" class="card">
-    <h1 id="offline-heading">Connection required</h1>
+<section aria-labelledby="offline-heading" class="card auth-card">
+    <div class="auth-header">
+        <span class="auth-mark" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 2l8 4v6c0 5.25-3.4 9.74-8 11-4.6-1.26-8-5.75-8-11V6l8-4z"></path>
+                <path d="M12 8v4M12 16h.01"></path>
+            </svg>
+        </span>
+        <div>
+            <p class="page-eyebrow">Offline Protection</p>
+            <h1 id="offline-heading">Connection required</h1>
+        </div>
+    </div>
     <p>You are currently offline. Family Finance Vault never caches private household financial records or balances in offline browser storage.</p>
-    <p>Reconnect to a secure internet connection and reload this page to view or record transactions.</p>
+    <p class="muted">Reconnect to a secure internet connection and reload this page to view or record transactions.</p>
+    <div class="actions-row">
+        <a href="{% url 'dashboard' %}" class="btn-primary">Retry connection</a>
+    </div>
 </section>
 {% endblock %}

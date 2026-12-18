@@ -2,15 +2,25 @@
 {% block title %}{% if account %}Edit account{% else %}Add account{% endif %} — Family Finance Vault{% endblock %}
 {% block content %}
 <section aria-labelledby="account-form-heading">
-    <h1 id="account-form-heading">{% if account %}Edit account: {{ account.name }}{% else %}Add financial account{% endif %}</h1>
-    <p class="muted">Never enter full bank account numbers, card numbers, CVVs, UPI PINs, or banking passwords.</p>
-    <form method="post">
-        {% csrf_token %}
-        {{ form.as_p }}
+    <header class="page-header">
+        <div class="page-header-copy">
+            <p class="page-eyebrow">Cash &amp; Banking</p>
+            <h1 id="account-form-heading">{% if account %}Edit account: {{ account.name }}{% else %}Add financial account{% endif %}</h1>
+            <p class="page-subtitle">Never enter full bank account numbers, card numbers, CVVs, UPI PINs, or banking passwords.</p>
+        </div>
         <div class="actions-row">
-            <button type="submit">Save account</button>
             <a href="{% url 'finance_accounts' %}">Cancel</a>
         </div>
-    </form>
+    </header>
+    <div class="card">
+        <form method="post" class="form-grid">
+            {% csrf_token %}
+            {{ form.as_p }}
+            <div class="form-actions">
+                <button type="submit">Save account</button>
+                <a href="{% url 'finance_accounts' %}" class="btn-secondary">Cancel</a>
+            </div>
+        </form>
+    </div>
 </section>
 {% endblock %}

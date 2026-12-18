@@ -2,19 +2,30 @@
 {% block title %}CSV Import — Family Finance Vault{% endblock %}
 {% block content %}
 <section aria-labelledby="import-heading">
-    <h1 id="import-heading">Household CSV import (preview &amp; duplicate check)</h1>
-    <p class="muted">Imports never overwrite existing records. Invalid rows are listed explicitly and prevent saving.</p>
-    <form method="post" enctype="multipart/form-data">
-        {% csrf_token %}
-        {{ form.as_p }}
+    <header class="page-header">
+        <div class="page-header-copy">
+            <p class="page-eyebrow">Data Portability</p>
+            <h1 id="import-heading">Household CSV import (preview &amp; duplicate check)</h1>
+            <p class="page-subtitle">Imports never overwrite existing records. Invalid rows are listed explicitly and prevent saving.</p>
+        </div>
         <div class="actions-row">
-            <button type="submit" name="action" value="preview">Preview &amp; validate</button>
-            {% if preview_rows %}
-            <button type="submit" name="action" value="commit">Confirm import</button>
-            {% endif %}
             <a href="{% url 'exports_hub' %}">Exports</a>
         </div>
-    </form>
+    </header>
+
+    <div class="card">
+        <form method="post" enctype="multipart/form-data" class="form-grid">
+            {% csrf_token %}
+            {{ form.as_p }}
+            <div class="form-actions">
+                <button type="submit" name="action" value="preview">Preview &amp; validate</button>
+                {% if preview_rows %}
+                <button type="submit" name="action" value="commit">Confirm import</button>
+                {% endif %}
+                <a href="{% url 'exports_hub' %}" class="btn-secondary">Exports</a>
+            </div>
+        </form>
+    </div>
 
     {% if preview_rows %}
     <h2>Preview ({{ preview_rows|length }} rows)</h2>
@@ -42,9 +53,9 @@
                         {% if row.errors %}
                         <span class="errorlist">{{ row.errors|join:" " }}</span>
                         {% elif row.is_duplicate %}
-                        Potential duplicate
+                        <span class="badge badge-warning">Potential duplicate</span>
                         {% else %}
-                        Ready
+                        <span class="badge">Ready</span>
                         {% endif %}
                     </td>
                 </tr>

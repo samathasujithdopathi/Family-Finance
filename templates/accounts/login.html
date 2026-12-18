@@ -1,8 +1,21 @@
 {% extends "base.html" %}
-{% block title %}Sign in{% endblock %}
+{% block title %}Sign in — Family Finance Vault{% endblock %}
 {% block content %}
-<section aria-labelledby="login-heading">
-    <h1 id="login-heading">Sign in</h1>
+<section aria-labelledby="login-heading" class="card auth-card">
+    <div class="auth-header">
+        <span class="auth-mark" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="16" rx="3"></rect>
+                <circle cx="12" cy="12" r="3"></circle>
+                <path d="M12 9v6M9 12h6"></path>
+            </svg>
+        </span>
+        <div>
+            <p class="page-eyebrow">Family Finance Vault</p>
+            <h1 id="login-heading">Sign in</h1>
+        </div>
+    </div>
+    <p class="muted">Authorized household ledger. Private records stay on your private host.</p>
     <form method="post">
         {% csrf_token %}
         {{ form.non_field_errors }}
@@ -16,7 +29,7 @@
             {{ form.password }}
             {{ form.password.errors }}
         </div>
-        <button type="submit">Sign in</button>
+        <button type="submit" class="auth-submit">Sign in</button>
     </form>
 </section>
 {% endblock %}

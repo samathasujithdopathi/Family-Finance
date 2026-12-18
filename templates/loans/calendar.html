@@ -2,23 +2,57 @@
 {% block title %}EMI calendar — Family Finance Vault{% endblock %}
 {% block content %}
 <section aria-labelledby="calendar-heading">
-    <h1 id="calendar-heading">EMI calendar ({{ selected_month }})</h1>
-    <form method="get" class="actions-row">
-        <label for="month">Month</label>
-        <input id="month" name="month" type="month" value="{{ selected_month }}">
+    <header class="page-header">
+        <div class="page-header-copy">
+            <p class="page-eyebrow">Liabilities &amp; Schedule</p>
+            <h1 id="calendar-heading">EMI calendar ({{ selected_month }})</h1>
+            <p class="page-subtitle">Monthly installment schedule and overdue balance obligations.</p>
+        </div>
+        <div class="actions-row">
+            <a href="{% url 'loan_list' %}">All loans</a>
+        </div>
+    </header>
+
+    <form method="get" class="card toolbar-card toolbar-form" aria-label="Select EMI calendar month">
+        <div class="toolbar-field">
+            <label for="month">Month</label>
+            <input id="month" name="month" type="month" value="{{ selected_month }}">
+        </div>
         <button type="submit">View month</button>
     </form>
-    <div class="card">
-        <p><strong>Scheduled EMIs for {{ selected_month }}:</strong> ₹{{ due_total }} · <strong>Paid:</strong> ₹{{ paid_total }}</p>
+
+    <div class="kpi-grid">
+        <div class="card kpi-card">
+            <span class="kpi-label">Scheduled EMIs for {{ selected_month }}</span>
+            <span class="kpi-value">₹{{ due_total }}</span>
+            <span class="kpi-meta">{{ installments|length }} installment{{ installments|length|pluralize }}</span>
+        </div>
+        <div class="card kpi-card">
+            <span class="kpi-label">Paid toward schedule</span>
+            <span class="kpi-value val-positive">₹{{ paid_total }}</span>
+            <span class="kpi-meta">Recorded in {{ selected_month }}</span>
+        </div>
     </div>
+
     {% if overdue_installments %}
-    <h2>Overdue prior installments</h2>
-    <ul>
-        {% for inst in overdue_installments %}
-        <li><a href="{% url 'loan_detail' inst.loan_id %}">{{ inst.due_date }} — {{ inst.loan.name }} #{{ inst.installment_number }}: ₹{{ inst.remaining_amount }} remaining</a></li>
-        {% endfor %}
-    </ul>
+    <div class="card">
+        <div class="card-header-row">
+            <h2>Overdue prior installments</h2>
+            <span class="badge badge-danger">{{ overdue_installments|length }} overdue</span>
+        </div>
+        <ul class="clean-list">
+            {% for inst in overdue_installments %}
+            <li class="clean-list-item">
+                <span class="clean-list-label">
+                    <a href="{% url 'loan_detail' inst.loan_id %}">{{ inst.due_date }} — {{ inst.loan.name }} #{{ inst.installment_number }}</a>
+                </span>
+                <span class="clean-list-value val-negative">₹{{ inst.remaining_amount }} remaining</span>
+            </li>
+            {% endfor %}
+        </ul>
+    </div>
     {% endif %}
+
     <h2>Due in {{ selected_month }}</h2>
     {% if installments %}
     <div class="table-wrap">
@@ -39,14 +73,16 @@
                     <td><a href="{% url 'loan_detail' inst.loan_id %}">{{ inst.loan.name }} (#{{ inst.installment_number }})</a></td>
                     <td class="num">₹{{ inst.expected_amount }}</td>
                     <td class="num">₹{{ inst.amount_paid }}</td>
-                    <td>{{ inst.effective_status }}</td>
+                    <td><span class="badge {% if inst.effective_status == 'OVERDUE' %}badge-danger{% elif inst.effective_status == 'PAID' %}{% else %}badge-warning{% endif %}">{{ inst.effective_status }}</span></td>
                 </tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
     {% else %}
-    <p>No EMI installments due in {{ selected_month }}.</p>
+    <div class="card">
+        <p class="empty-state">No EMI installments due in {{ selected_month }}.</p>
+    </div>
     {% endif %}
 </section>
 {% endblock %}

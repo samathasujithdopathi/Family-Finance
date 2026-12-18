@@ -2,18 +2,34 @@
 {% block title %}Financial accounts — Family Finance Vault{% endblock %}
 {% block content %}
 <section aria-labelledby="accounts-heading">
-    <h1 id="accounts-heading">Financial accounts</h1>
+    <header class="page-header">
+        <div class="page-header-copy">
+            <p class="page-eyebrow">Cash &amp; Banking</p>
+            <h1 id="accounts-heading">Financial accounts</h1>
+            <p class="page-subtitle">Tracked estimates equal opening balance + income − cash/bank expenses + adjustments from each opening date.</p>
+        </div>
+        <div class="actions-row">
+            <a href="{% url 'account_add' %}" class="btn-primary">Add account</a>
+            <a href="{% url 'balance_adjustments' %}">Record balance adjustment</a>
+        </div>
+    </header>
 
-    <div class="card">
-        <p><strong>Total tracked available cash (active accounts):</strong> ₹{{ active_tracked_cash }}</p>
-        <p class="muted">
-            Tracked/estimated balances equal opening balance + non-void income − non-void cash/bank expenses + balance adjustments on or after each account's opening balance date. Credit-card purchases do not reduce cash/bank balances until settled. These figures are tracked estimates, not live bank balances.
-        </p>
-    </div>
-
-    <div class="actions-row">
-        <a href="{% url 'account_add' %}">Add account</a>
-        <a href="{% url 'balance_adjustments' %}">Record balance adjustment</a>
+    <div class="kpi-grid">
+        <div class="card kpi-card">
+            <span class="kpi-label">Total tracked available cash</span>
+            <span class="kpi-value">₹{{ active_tracked_cash }}</span>
+            <span class="kpi-meta">Across {{ active_summaries|length }} active account{{ active_summaries|length|pluralize }}</span>
+        </div>
+        <div class="card kpi-card">
+            <span class="kpi-label">Tracked basis</span>
+            <span class="kpi-value">Manual ledger</span>
+            <span class="kpi-meta">Card purchases do not reduce cash until settled. Not live bank balances.</span>
+        </div>
+        <div class="card kpi-card">
+            <span class="kpi-label">Archived accounts</span>
+            <span class="kpi-value">{{ inactive_summaries|length }}</span>
+            <span class="kpi-meta">Inactive records preserved for historical reporting</span>
+        </div>
     </div>
 
     <h2>Active accounts</h2>
@@ -35,7 +51,7 @@
             <tbody>
                 {% for item in active_summaries %}
                 <tr>
-                    <td>{{ item.account.name }}</td>
+                    <td><strong>{{ item.account.name }}</strong></td>
                     <td>{{ item.account.get_account_type_display }}</td>
                     <td>{{ item.account.institution_name|default:"—" }}</td>
                     <td>{% if item.account.masked_reference %}•••• {{ item.account.masked_reference }}{% else %}—{% endif %}</td>
@@ -43,9 +59,11 @@
                     <td>{{ item.account.opening_balance_date }}</td>
                     <td class="num"><strong>₹{{ item.tracked_balance }}</strong></td>
                     <td>
-                        <a href="{% url 'account_edit' item.account.pk %}">Edit</a> |
-                        <a href="{% url 'account_adjustments' item.account.pk %}">Adjustments</a> |
-                        <a href="{% url 'account_deactivate' item.account.pk %}">Deactivate</a>
+                        <div class="table-actions">
+                            <a href="{% url 'account_edit' item.account.pk %}">Edit</a>
+                            <a href="{% url 'account_adjustments' item.account.pk %}">Adjustments</a>
+                            <a href="{% url 'account_deactivate' item.account.pk %}">Deactivate</a>
+                        </div>
                     </td>
                 </tr>
                 {% endfor %}
@@ -53,7 +71,9 @@
         </table>
     </div>
     {% else %}
-    <p>No active financial accounts yet. Add your cash or bank accounts to begin tracking balances.</p>
+    <div class="card">
+        <p class="empty-state">No active financial accounts yet. Add your cash or bank accounts to begin tracking balances.</p>
+    </div>
     {% endif %}
 
     {% if inactive_summaries %}
@@ -77,8 +97,10 @@
                     <td class="num">₹{{ item.opening_balance }}</td>
                     <td class="num">₹{{ item.tracked_balance }}</td>
                     <td>
-                        <a href="{% url 'account_edit' item.account.pk %}">Edit</a> |
-                        <a href="{% url 'account_adjustments' item.account.pk %}">History</a>
+                        <div class="table-actions">
+                            <a href="{% url 'account_edit' item.account.pk %}">Edit</a>
+                            <a href="{% url 'account_adjustments' item.account.pk %}">History</a>
+                        </div>
                     </td>
                 </tr>
                 {% endfor %}

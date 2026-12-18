@@ -2,51 +2,82 @@
 {% block title %}Income — Family Finance Vault{% endblock %}
 {% block content %}
 <section aria-labelledby="income-heading">
-    <h1 id="income-heading">Income history</h1>
-    <div class="actions-row">
-        <a href="{% url 'income_add' %}">Add income</a>
-        <a href="{% url 'income_list' %}">Clear filters</a>
-    </div>
+    <header class="page-header">
+        <div class="page-header-copy">
+            <p class="page-eyebrow">Ledger · Income</p>
+            <h1 id="income-heading">Income history</h1>
+            <p class="page-subtitle">
+                {{ active_count }} active entr{{ active_count|pluralize:"y,ies" }}{% if void_count %} · {{ void_count }} voided excluded from totals{% endif %}
+            </p>
+        </div>
+        <div class="actions-row">
+            <a href="{% url 'income_add' %}" class="btn-primary">Add income</a>
+            <a href="{% url 'income_list' %}">Clear filters</a>
+        </div>
+    </header>
 
-    <div class="card">
-        <p><strong>Active total (filtered):</strong> ₹{{ total_active_amount }} ({{ active_count }} active{% if void_count %}, {{ void_count }} voided excluded from totals{% endif %})</p>
+    <div class="kpi-grid">
+        <div class="card kpi-card">
+            <span class="kpi-label">Active total (filtered)</span>
+            <span class="kpi-value val-positive">₹{{ total_active_amount }}</span>
+            <span class="kpi-meta">{{ active_count }} active{% if void_count %} · {{ void_count }} voided excluded{% endif %}</span>
+        </div>
         {% if by_member %}
-        <p class="muted">By member: {% for row in by_member %}{{ row.username }}: ₹{{ row.total }}{% if not forloop.last %} · {% endif %}{% endfor %}</p>
+        <div class="card kpi-card">
+            <span class="kpi-label">By member</span>
+            <span class="kpi-value">{{ by_member|length }} member{{ by_member|length|pluralize }}</span>
+            <span class="kpi-meta">{% for row in by_member %}{{ row.username }}: ₹{{ row.total }}{% if not forloop.last %} · {% endif %}{% endfor %}</span>
+        </div>
         {% endif %}
     </div>
 
-    <form method="get" class="card" aria-label="Filter income">
-        <label>Month <input type="month" name="month" value="{{ request.GET.month }}"></label>
-        <label>Start date <input type="date" name="start" value="{{ request.GET.start }}"></label>
-        <label>End date <input type="date" name="end" value="{{ request.GET.end }}"></label>
-        <label>Category
-            <select name="category">
+    <form method="get" class="card toolbar-card filter-grid" aria-label="Filter income">
+        <div class="toolbar-field">
+            <label for="income-filter-month">Month</label>
+            <input id="income-filter-month" type="month" name="month" value="{{ request.GET.month }}">
+        </div>
+        <div class="toolbar-field">
+            <label for="income-filter-start">Start date</label>
+            <input id="income-filter-start" type="date" name="start" value="{{ request.GET.start }}">
+        </div>
+        <div class="toolbar-field">
+            <label for="income-filter-end">End date</label>
+            <input id="income-filter-end" type="date" name="end" value="{{ request.GET.end }}">
+        </div>
+        <div class="toolbar-field">
+            <label for="income-filter-category">Category</label>
+            <select id="income-filter-category" name="category">
                 <option value="">All</option>
                 {% for category in categories %}
                 <option value="{{ category.pk }}" {% if request.GET.category == category.pk|stringformat:"s" %}selected{% endif %}>{{ category.name }}</option>
                 {% endfor %}
             </select>
-        </label>
-        <label>Account
-            <select name="account">
+        </div>
+        <div class="toolbar-field">
+            <label for="income-filter-account">Account</label>
+            <select id="income-filter-account" name="account">
                 <option value="">All</option>
                 {% for account in accounts %}
                 <option value="{{ account.pk }}" {% if request.GET.account == account.pk|stringformat:"s" %}selected{% endif %}>{{ account.name }}</option>
                 {% endfor %}
             </select>
-        </label>
-        <label>Member
-            <select name="creator">
+        </div>
+        <div class="toolbar-field">
+            <label for="income-filter-creator">Member</label>
+            <select id="income-filter-creator" name="creator">
                 <option value="">All</option>
                 {% for m in members %}
                 <option value="{{ m.user_id }}" {% if request.GET.creator == m.user_id|stringformat:"s" %}selected{% endif %}>{{ m.user.username }}</option>
                 {% endfor %}
             </select>
-        </label>
-        <label>
-            <input type="checkbox" name="show_void" value="1" {% if show_void %}checked{% endif %}> Include voided entries
-        </label>
-        <button type="submit">Filter</button>
+        </div>
+        <div class="filter-actions">
+            <button type="submit">Filter</button>
+            <a href="{% url 'income_list' %}" class="btn-secondary">Reset</a>
+            <label class="toolbar-checkbox">
+                <input type="checkbox" name="show_void" value="1" {% if show_void %}checked{% endif %}> Include voided entries
+            </label>
+        </div>
     </form>
 
     {% if entries %}
@@ -71,7 +102,7 @@
                     <td>{{ entry.account.name }}</td>
                     <td>{{ entry.received_from|default:entry.description|default:"—" }}</td>
                     <td>{{ entry.created_by.username }}</td>
-                    <td class="num">₹{{ entry.amount }}</td>
+                    <td class="num val-positive">₹{{ entry.amount }}</td>
                     <td>{% if entry.is_void %}<span class="badge badge-inactive">Voided</span>{% else %}<span class="badge">Active</span>{% endif %}</td>
                 </tr>
                 {% endfor %}
@@ -83,14 +114,16 @@
         {% if page_obj.has_previous %}
         <a href="?{% if filter_querystring %}{{ filter_querystring }}&{% endif %}page={{ page_obj.previous_page_number }}">Previous</a>
         {% endif %}
-        <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+        <span class="muted">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
         {% if page_obj.has_next %}
         <a href="?{% if filter_querystring %}{{ filter_querystring }}&{% endif %}page={{ page_obj.next_page_number }}">Next</a>
         {% endif %}
     </nav>
     {% endif %}
     {% else %}
-    <p>No income entries match the selected filters.</p>
+    <div class="card">
+        <p class="empty-state">No income entries match the selected filters.</p>
+    </div>
     {% endif %}
 </section>
 {% endblock %}

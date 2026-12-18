@@ -2,23 +2,47 @@
 {% block title %}Exports &amp; Imports — Family Finance Vault{% endblock %}
 {% block content %}
 <section aria-labelledby="exports-heading">
-    <h1 id="exports-heading">Data exports &amp; imports</h1>
-    <div class="card">
-        <h2>CSV exports (household-scoped)</h2>
-        <div class="actions-row">
-            <a href="{% url 'export_csv' %}?dataset=income">Download Income CSV</a>
-            <a href="{% url 'export_csv' %}?dataset=expenses">Download Expenses CSV</a>
-            <a href="{% url 'export_csv' %}?dataset=accounts">Download Accounts CSV</a>
+    <header class="page-header">
+        <div class="page-header-copy">
+            <p class="page-eyebrow">Data Portability</p>
+            <h1 id="exports-heading">Data exports &amp; imports</h1>
+            <p class="page-subtitle">Household-scoped exports preserve exact Decimal amounts. CSV imports always validate and preview without overwriting existing history.</p>
         </div>
-    </div>
-    <div class="card">
-        <h2>Full JSON export</h2>
-        <p class="muted">Includes complete historical financial records, categories, budgets, loans, cards, and investments for your household with exact Decimal values.</p>
-        <a href="{% url 'export_json' %}">Download Full Household JSON</a>
-    </div>
-    <div class="card">
-        <h2>CSV import</h2>
-        <p><a href="{% url 'csv_import' %}">Import Income or Expenses CSV (with preview &amp; duplicate detection)</a></p>
+        <div class="actions-row">
+            <a href="{% url 'analytics' %}">Back to analytics</a>
+        </div>
+    </header>
+
+    <div class="cards-grid-3">
+        <div class="card">
+            <div class="card-header-row">
+                <h2>CSV exports</h2>
+            </div>
+            <p class="muted">Download normalized household ledger tables for offline archival or spreadsheet review.</p>
+            <div class="actions-row">
+                <a href="{% url 'export_csv' %}?dataset=income">Download Income CSV</a>
+                <a href="{% url 'export_csv' %}?dataset=expenses">Download Expenses CSV</a>
+                <a href="{% url 'export_csv' %}?dataset=accounts">Download Accounts CSV</a>
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-header-row">
+                <h2>Full JSON export</h2>
+            </div>
+            <p class="muted">Includes complete historical financial records, categories, budgets, loans, cards, and investments for your household with exact Decimal values.</p>
+            <div class="actions-row">
+                <a href="{% url 'export_json' %}" class="btn-primary">Download Full Household JSON</a>
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-header-row">
+                <h2>CSV import</h2>
+            </div>
+            <p class="muted">Import bank or personal ledger CSV rows safely with duplicate checking before committing.</p>
+            <div class="actions-row">
+                <a href="{% url 'csv_import' %}" class="btn-primary">Import Income or Expenses CSV</a>
+            </div>
+        </div>
     </div>
 </section>
 {% endblock %}
