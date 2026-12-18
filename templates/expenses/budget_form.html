@@ -27,8 +27,8 @@
                     {% for row in form.category_field_rows %}
                     <tr>
                         <td>{{ row.category.name }}{% if not row.category.is_active %} <span class="badge badge-inactive">Inactive</span>{% endif %}</td>
-                        <td>{{ row.limit_field }}{{ row.limit_field.errors }}</td>
-                        <td>{{ row.cf_field }}{{ row.cf_field.errors }}</td>
+                        <td><label class="sr-only" for="{{ row.limit_field.id_for_label }}">Monthly limit for {{ row.category.name }}</label>{{ row.limit_field }}{{ row.limit_field.errors }}</td>
+                        <td><label class="sr-only" for="{{ row.cf_field.id_for_label }}">Carry forward {{ row.category.name }}</label>{{ row.cf_field }}{{ row.cf_field.errors }}</td>
                     </tr>
                     {% endfor %}
                 </tbody>

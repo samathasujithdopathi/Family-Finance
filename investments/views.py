@@ -67,10 +67,10 @@ def investment_detail(request, pk):
         "-valuation_date", "-pk"
     )
     activity_form = InvestmentActivityForm(
-        household=membership.household, investment=inv
+        household=membership.household, investment=inv, auto_id="id_act_%s"
     )
     valuation_form = InvestmentValuationForm(
-        household=membership.household, investment=inv
+        household=membership.household, investment=inv, auto_id="id_val_%s"
     )
     return render(
         request,

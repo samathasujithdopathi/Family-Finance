@@ -14,8 +14,8 @@
     <link rel="stylesheet" href="{% static 'css/app.css' %}">
 </head>
 <body>
-    <main>
-        {% if request.user.is_authenticated %}
+    {% if request.user.is_authenticated and not request.user.household_membership.must_change_password %}
+    <header class="site-header">
         <nav aria-label="Main navigation" class="main-nav">
             <a href="{% url 'dashboard' %}">Dashboard</a>
             <a href="{% url 'finance_accounts' %}">Accounts</a>
@@ -31,13 +31,29 @@
             <a href="{% url 'reminders' %}">Reminders</a>
             <a href="{% url 'security_settings' %}">Security</a>
         </nav>
-        {% endif %}
+        <form method="post" action="{% url 'logout' %}" class="nav-logout-form">
+            {% csrf_token %}
+            <button type="submit" class="nav-logout-btn">Log out</button>
+        </form>
+    </header>
+    {% elif request.user.is_authenticated %}
+    <header class="site-header">
+        <span class="muted">Password update required before accessing household records.</span>
+        <form method="post" action="{% url 'logout' %}" class="nav-logout-form">
+            {% csrf_token %}
+            <button type="submit" class="nav-logout-btn">Log out</button>
+        </form>
+    </header>
+    {% endif %}
+    <main>
         {% if messages %}
-        <ul class="messages" role="status" aria-live="polite">
-            {% for message in messages %}
-            <li class="message {{ message.tags }}">{{ message }}</li>
-            {% endfor %}
-        </ul>
+        <div role="status" aria-live="polite">
+            <ul class="messages">
+                {% for message in messages %}
+                <li class="message {{ message.tags }}">{{ message }}</li>
+                {% endfor %}
+            </ul>
+        </div>
         {% endif %}
         {% block content %}
         <h1>Family Finance Vault</h1>

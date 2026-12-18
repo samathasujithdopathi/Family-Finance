@@ -91,19 +91,21 @@ def loan_detail(request, pk):
         or ZERO_INR
     )
 
-    schedule_form = ScheduleGenerateForm(loan=loan)
+    schedule_form = ScheduleGenerateForm(loan=loan, auto_id="id_sched_%s")
     payment_form = LoanPaymentForm(household=membership.household, loan=loan)
-    snapshot_form = LoanBalanceSnapshotForm(household=membership.household, loan=loan)
+    snapshot_form = LoanBalanceSnapshotForm(
+        household=membership.household, loan=loan, auto_id="id_snap_%s"
+    )
 
     sim_initial = {
         "outstanding_principal": loan.current_outstanding_principal or Decimal("1.00"),
         "annual_interest_rate": loan.annual_interest_rate or Decimal("0.000"),
         "monthly_emi": loan.emi_amount or Decimal("1.00"),
     }
-    sim_form = EarlyRepaymentSimulatorForm(initial=sim_initial)
+    sim_form = EarlyRepaymentSimulatorForm(initial=sim_initial, auto_id="id_sim_%s")
     projection = None
     if request.GET.get("simulate") == "1":
-        sim_form = EarlyRepaymentSimulatorForm(request.GET)
+        sim_form = EarlyRepaymentSimulatorForm(request.GET, auto_id="id_sim_%s")
         if sim_form.is_valid():
             try:
                 projection = simulate_early_repayment(

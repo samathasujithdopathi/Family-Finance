@@ -84,7 +84,7 @@ def service_worker_view(request):
             "/offline/",
         ]
     )
-    sw_code = f"""const CACHE_NAME = "ffv-shell-v1";
+    sw_code = f"""const CACHE_NAME = "ffv-shell-v2";
 const SHELL_ASSETS = {assets};
 
 self.addEventListener("install", (event) => {{
