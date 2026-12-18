@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Budget history — Family Finance Vault{% endblock %}
+{% block content %}
+<section aria-labelledby="budget-history-heading">
+    <h1 id="budget-history-heading">Historical budget comparisons</h1>
+    <p><a href="{% url 'budget_detail' %}">Back to current month budget</a></p>
+    {% if history %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Month</th>
+                    <th class="num">Planned</th>
+                    <th class="num">Carry-forward</th>
+                    <th class="num">Effective limit</th>
+                    <th class="num">Actual spent</th>
+                    <th class="num">Remaining</th>
+                    <th class="num">Utilisation</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in history %}
+                <tr>
+                    <td><a href="{% url 'budget_detail' %}?month={{ row.selected_month }}">{{ row.selected_month }}</a></td>
+                    <td class="num">₹{{ row.planned_total }}</td>
+                    <td class="num">₹{{ row.carry_forward_amount }}</td>
+                    <td class="num">₹{{ row.effective_total }}</td>
+                    <td class="num">₹{{ row.actual_total }}</td>
+                    <td class="num">₹{{ row.remaining_total }}</td>
+                    <td class="num">{{ row.utilisation_percent }}%</td>
+                    <td>{{ row.alert_status }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p>No monthly budgets recorded yet.</p>
+    {% endif %}
+</section>
+{% endblock %}

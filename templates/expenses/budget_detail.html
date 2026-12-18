@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}Monthly budget — Family Finance Vault{% endblock %}
+{% block content %}
+<section aria-labelledby="budget-heading">
+    <h1 id="budget-heading">Monthly budget ({{ report.selected_month }})</h1>
+
+    <form method="get" class="actions-row" aria-label="Select budget month">
+        <label for="month">Month</label>
+        <input id="month" name="month" type="month" value="{{ report.selected_month }}">
+        <button type="submit">View month</button>
+    </form>
+
+    <div class="actions-row">
+        <a href="{% url 'budget_edit' %}?month={{ report.selected_month }}">{% if report.budget %}Edit budget{% else %}Create budget{% endif %}</a>
+        <a href="{% url 'budget_history' %}">Historical budget comparisons</a>
+    </div>
+
+    {% if not report.budget %}
+    <div class="card">
+        <p>No monthly budget is configured for <strong>{{ report.selected_month }}</strong> yet.</p>
+        <p>Actual recorded spending so far in {{ report.selected_month }}: <strong>₹{{ report.actual_total }}</strong> (by transaction date, including credit-card purchases).</p>
+        <form method="post" action="{% url 'budget_copy' %}">
+            {% csrf_token %}
+            <input type="hidden" name="target_month" value="{{ report.selected_month }}">
+            <button type="submit">Copy prior month's budget into {{ report.selected_month }}</button>
+        </form>
+    </div>
+    {% else %}
+    <div class="card">
+        <p>
+            <strong>Status:</strong>
+            {% if report.alert_status == "EXCEEDED" %}
+            <span class="badge badge-inactive">Exceeded budget</span>
+            {% elif report.alert_status == "APPROACHING" %}
+            <span class="badge">Approaching limit (&ge; {{ report.budget.alert_threshold_percent }}%)</span>
+            {% else %}
+            <span class="badge">Within budget</span>
+            {% endif %}
+        </p>
+        <dl>
+            <dt>Planned base budget</dt>
+            <dd>₹{{ report.planned_total }}</dd>
+            {% if report.budget.carry_forward_enabled %}
+            <dt>Explicit carry-forward from prior month</dt>
+            <dd>₹{{ report.carry_forward_amount }}</dd>
+            {% endif %}
+            <dt>Effective budget limit</dt>
+            <dd>₹{{ report.effective_total }}</dd>
+            <dt>Actual expenses (incl. credit-card purchases; excl. bill settlements)</dt>
+            <dd><a href="{% url 'expense_list' %}?month={{ report.selected_month }}">₹{{ report.actual_total }}</a></dd>
+            <dt>Remaining budget</dt>
+            <dd><strong>₹{{ report.remaining_total }}</strong></dd>
+            <dt>Utilisation</dt>
+            <dd>{{ report.utilisation_percent }}%</dd>
+        </dl>
+    </div>
+    {% endif %}
+
+    <h2>Category breakdown</h2>
+    {% if report.category_rows %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Category</th>
+                    <th class="num">Planned</th>
+                    <th class="num">Carry-forward</th>
+                    <th class="num">Effective limit</th>
+                    <th class="num">Actual</th>
+                    <th class="num">Remaining</th>
+                    <th class="num">Utilisation</th>
+                    <th>Alert</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in report.category_rows %}
+                <tr>
+                    <td><a href="{% url 'expense_list' %}?month={{ report.selected_month }}&category={{ row.category_id }}">{{ row.category_name }}</a></td>
+                    <td class="num">{% if row.has_explicit_limit %}₹{{ row.planned_limit }}{% else %}—{% endif %}</td>
+                    <td class="num">{% if row.carry_forward_amount %}₹{{ row.carry_forward_amount }}{% else %}—{% endif %}</td>
+                    <td class="num">{% if row.has_explicit_limit %}₹{{ row.effective_limit }}{% else %}—{% endif %}</td>
+                    <td class="num">₹{{ row.actual_spent }}</td>
+                    <td class="num">₹{{ row.remaining }}</td>
+                    <td class="num">{{ row.utilisation_percent }}%</td>
+                    <td>{{ row.alert_status }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p>No category limits or expenses recorded for {{ report.selected_month }}.</p>
+    {% endif %}
+</section>
+{% endblock %}

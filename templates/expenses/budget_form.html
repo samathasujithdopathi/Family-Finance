@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Edit budget ({{ selected_month }}) — Family Finance Vault{% endblock %}
+{% block content %}
+<section aria-labelledby="budget-form-heading">
+    <h1 id="budget-form-heading">{% if budget %}Edit{% else %}Create{% endif %} budget for {{ selected_month }}</h1>
+    <p class="muted">Editing this month's budget does not alter prior months or past expenses.</p>
+    <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="target_month" value="{{ selected_month }}">
+        {{ form.non_field_errors }}
+        <p>{{ form.total_limit.label_tag }} {{ form.total_limit }} {{ form.total_limit.errors }}</p>
+        <p>{{ form.alert_threshold_percent.label_tag }} {{ form.alert_threshold_percent }} {{ form.alert_threshold_percent.errors }}</p>
+        <p>{{ form.carry_forward_enabled.label_tag }} {{ form.carry_forward_enabled }} <small class="muted">{{ form.carry_forward_enabled.help_text }}</small> {{ form.carry_forward_enabled.errors }}</p>
+        <p>{{ form.notes.label_tag }} {{ form.notes }} {{ form.notes.errors }}</p>
+
+        <h2>Category limits (optional)</h2>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Expense category</th>
+                        <th>Limit (₹)</th>
+                        <th>Carry-forward?</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in form.category_field_rows %}
+                    <tr>
+                        <td>{{ row.category.name }}{% if not row.category.is_active %} <span class="badge badge-inactive">Inactive</span>{% endif %}</td>
+                        <td>{{ row.limit_field }}{{ row.limit_field.errors }}</td>
+                        <td>{{ row.cf_field }}{{ row.cf_field.errors }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div class="actions-row">
+            <button type="submit">Save budget</button>
+            <a href="{% url 'budget_detail' %}?month={{ selected_month }}">Cancel</a>
+        </div>
+    </form>
+</section>
+{% endblock %}

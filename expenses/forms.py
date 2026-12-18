@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from finance_accounts.models import Category, FinancialAccount
 
-from .models import ExpenseEntry
+from .models import ExpenseEntry, MonthlyBudget
 
 
 class ExpenseEntryForm(forms.ModelForm):
@@ -113,3 +113,94 @@ class ExpenseEntryForm(forms.ModelForm):
                 "Select the paying cash or bank account for this payment method.",
             )
         return cleaned_data
+
+
+class MonthlyBudgetForm(forms.Form):
+    total_limit = forms.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        min_value=Decimal("0.00"),
+        widget=forms.NumberInput(attrs={"step": "0.01", "min": "0.00"}),
+        label="Monthly total budget (₹)",
+    )
+    alert_threshold_percent = forms.IntegerField(
+        min_value=1,
+        max_value=100,
+        initial=80,
+        label="Approaching alert threshold (%)",
+    )
+    carry_forward_enabled = forms.BooleanField(
+        required=False,
+        initial=False,
+        label="Explicitly carry forward unspent prior-month budget",
+        help_text=(
+            "Disabled by default. When enabled, unspent remainder from the prior "
+            "month is added without changing prior months."
+        ),
+    )
+    notes = forms.CharField(
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 2}),
+    )
+
+    def __init__(self, *args, household, budget: MonthlyBudget | None = None, **kwargs):
+        self.household = household
+        self.budget = budget
+        initial = kwargs.pop("initial", {}) or {}
+        existing_limits = {}
+        if budget is not None:
+            initial.setdefault("total_limit", budget.total_limit)
+            initial.setdefault(
+                "alert_threshold_percent", budget.alert_threshold_percent
+            )
+            initial.setdefault("carry_forward_enabled", budget.carry_forward_enabled)
+            initial.setdefault("notes", budget.notes)
+            existing_limits = {
+                lim.category_id: lim for lim in budget.category_limits.all()
+            }
+        kwargs["initial"] = initial
+        super().__init__(*args, **kwargs)
+
+        cat_filter = Q(category_type=Category.CategoryType.EXPENSE, is_active=True)
+        if existing_limits:
+            cat_filter |= Q(pk__in=existing_limits.keys())
+        self.expense_categories = list(
+            household.categories.filter(cat_filter).order_by("-is_active", "name")
+        )
+        for cat in self.expense_categories:
+            existing = existing_limits.get(cat.pk)
+            limit_key = f"cat_limit_{cat.pk}"
+            cf_key = f"cat_cf_{cat.pk}"
+            self.fields[limit_key] = forms.DecimalField(
+                required=False,
+                max_digits=14,
+                decimal_places=2,
+                min_value=Decimal("0.00"),
+                initial=existing.limit_amount if existing else None,
+                label=cat.name,
+                widget=forms.NumberInput(attrs={"step": "0.01", "min": "0.00"}),
+            )
+            self.fields[cf_key] = forms.BooleanField(
+                required=False,
+                initial=existing.carry_forward_enabled if existing else False,
+                label=f"Carry forward {cat.name}",
+            )
+
+    def category_field_rows(self):
+        return [
+            {
+                "category": cat,
+                "limit_field": self[f"cat_limit_{cat.pk}"],
+                "cf_field": self[f"cat_cf_{cat.pk}"],
+            }
+            for cat in self.expense_categories
+        ]
+
+    def get_category_limits_payload(self) -> dict[int, tuple[Decimal, bool]]:
+        payload: dict[int, tuple[Decimal, bool]] = {}
+        for cat in self.expense_categories:
+            limit_val = self.cleaned_data.get(f"cat_limit_{cat.pk}")
+            cf_val = bool(self.cleaned_data.get(f"cat_cf_{cat.pk}"))
+            if limit_val is not None:
+                payload[cat.pk] = (limit_val, cf_val)
+        return payload

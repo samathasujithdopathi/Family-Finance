@@ -13,7 +13,8 @@ from finance_accounts.services import (
     ensure_default_categories,
 )
 
-from .models import ExpenseEntry
+from .models import BudgetCategoryLimit, ExpenseEntry, MonthlyBudget
+from .services import get_monthly_budget_report
 
 
 class ExpenseTests(TestCase):
@@ -258,3 +259,276 @@ class ExpenseTests(TestCase):
         csrf_client = Client(enforce_csrf_checks=True)
         csrf_client.force_login(self.owner)
         self.assertEqual(csrf_client.post(reverse("expense_add"), {}).status_code, 403)
+
+
+class MonthlyBudgetTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        User = get_user_model()
+        cls.owner = User.objects.create_user(
+            username="bdg_owner",
+            password="Strong-Password-123",
+        )
+        cls.household, cls.owner_membership = bootstrap_household(
+            name="Budget Household",
+            owner_user=cls.owner,
+        )
+        cls.owner_membership.must_change_password = False
+        cls.owner_membership.save(update_fields=["must_change_password"])
+
+        cls.member = User.objects.create_user(
+            username="bdg_member",
+            password="Strong-Password-456",
+        )
+        cls.member_membership = add_household_member(
+            actor=cls.owner,
+            household=cls.household,
+            member_user=cls.member,
+        )
+        cls.member_membership.must_change_password = False
+        cls.member_membership.save(update_fields=["must_change_password"])
+
+        cls.other_owner = User.objects.create_user(
+            username="bdg_other",
+            password="Strong-Password-789",
+        )
+        cls.other_household = Household.objects.create(name="Other Budget Household")
+        HouseholdMembership.objects.create(
+            household=cls.other_household,
+            user=cls.other_owner,
+            role=HouseholdMembership.Role.OWNER,
+            is_active=True,
+            must_change_password=False,
+        )
+
+        ensure_default_categories(cls.household, actor=cls.owner)
+        ensure_default_categories(cls.other_household, actor=cls.other_owner)
+
+        cls.groceries = Category.objects.get(
+            household=cls.household,
+            category_type=Category.CategoryType.EXPENSE,
+            name="Groceries",
+        )
+        cls.rent = Category.objects.get(
+            household=cls.household,
+            category_type=Category.CategoryType.EXPENSE,
+            name="Rent",
+        )
+        cls.utilities = Category.objects.get(
+            household=cls.household,
+            category_type=Category.CategoryType.EXPENSE,
+            name="Utilities",
+        )
+        cls.bank = FinancialAccount.objects.create(
+            household=cls.household,
+            name="Budget Bank",
+            account_type=FinancialAccount.AccountType.BANK,
+            opening_balance=Decimal("50000.00"),
+            opening_balance_date=date(2026, 1, 1),
+            created_by=cls.owner,
+        )
+
+    def test_budget_actuals_utilisation_alerts_and_card_inclusion(self):
+        self.client.force_login(self.owner)
+        resp = self.client.post(
+            f"{reverse('budget_edit')}?month=2026-03",
+            {
+                "target_month": "2026-03",
+                "total_limit": "20000.00",
+                "alert_threshold_percent": "80",
+                "notes": "March family plan",
+                f"cat_limit_{self.groceries.pk}": "5000.00",
+                f"cat_limit_{self.rent.pk}": "10000.00",
+            },
+        )
+        self.assertRedirects(resp, f"{reverse('budget_detail')}?month=2026-03")
+        budget = MonthlyBudget.objects.get(household=self.household, year=2026, month=3)
+        self.assertEqual(budget.total_limit, Decimal("20000.00"))
+        self.assertEqual(
+            AuditEvent.objects.filter(
+                household=self.household,
+                action="monthly_budget.create",
+                object_id=str(budget.pk),
+            ).count(),
+            1,
+        )
+
+        # Bank expense + credit-card expense both count toward category/monthly actuals.
+        ExpenseEntry.objects.create(
+            household=self.household,
+            transaction_date=date(2026, 3, 2),
+            amount=Decimal("10000.00"),
+            category=self.rent,
+            account=self.bank,
+            payment_method=ExpenseEntry.PaymentMethod.BANK_TRANSFER,
+            created_by=self.owner,
+        )
+        ExpenseEntry.objects.create(
+            household=self.household,
+            transaction_date=date(2026, 3, 10),
+            amount=Decimal("4200.00"),
+            category=self.groceries,
+            account=None,
+            payment_method=ExpenseEntry.PaymentMethod.CREDIT_CARD,
+            created_by=self.member,
+        )
+        # Voided and adjacent-month expenses must not count.
+        ExpenseEntry.objects.create(
+            household=self.household,
+            transaction_date=date(2026, 3, 12),
+            amount=Decimal("9000.00"),
+            category=self.groceries,
+            account=self.bank,
+            payment_method=ExpenseEntry.PaymentMethod.CASH,
+            is_void=True,
+            void_reason="Duplicate",
+            created_by=self.owner,
+        )
+        ExpenseEntry.objects.create(
+            household=self.household,
+            transaction_date=date(2026, 4, 1),
+            amount=Decimal("3000.00"),
+            category=self.groceries,
+            account=self.bank,
+            payment_method=ExpenseEntry.PaymentMethod.CASH,
+            created_by=self.owner,
+        )
+        # Unbudgeted category spending also appears.
+        ExpenseEntry.objects.create(
+            household=self.household,
+            transaction_date=date(2026, 3, 15),
+            amount=Decimal("2500.00"),
+            category=self.utilities,
+            account=self.bank,
+            payment_method=ExpenseEntry.PaymentMethod.BANK_TRANSFER,
+            created_by=self.owner,
+        )
+
+        report = get_monthly_budget_report(self.household, 2026, 3)
+        self.assertEqual(report.actual_total, Decimal("16700.00"))
+        self.assertEqual(report.remaining_total, Decimal("3300.00"))
+        self.assertEqual(report.utilisation_percent, Decimal("83.50"))
+        self.assertEqual(report.alert_status, "APPROACHING")
+
+        by_cat = {row.category_id: row for row in report.category_rows}
+        self.assertEqual(by_cat[self.groceries.pk].actual_spent, Decimal("4200.00"))
+        self.assertEqual(by_cat[self.groceries.pk].remaining, Decimal("800.00"))
+        self.assertEqual(by_cat[self.groceries.pk].alert_status, "APPROACHING")
+        self.assertEqual(
+            by_cat[self.rent.pk].alert_status, "EXCEEDED" if False else "APPROACHING"
+        )
+        self.assertEqual(by_cat[self.utilities.pk].alert_status, "UNBUDGETED")
+
+        # Exceed budget -> negative remaining & EXCEEDED status.
+        ExpenseEntry.objects.create(
+            household=self.household,
+            transaction_date=date(2026, 3, 20),
+            amount=Decimal("4000.00"),
+            category=self.groceries,
+            account=self.bank,
+            payment_method=ExpenseEntry.PaymentMethod.CASH,
+            created_by=self.owner,
+        )
+        exceeded = get_monthly_budget_report(self.household, 2026, 3)
+        self.assertEqual(exceeded.remaining_total, Decimal("-700.00"))
+        self.assertEqual(exceeded.alert_status, "EXCEEDED")
+
+    def test_copy_prior_month_and_explicit_carry_forward(self):
+        self.client.force_login(self.member)
+        # Create Dec 2025 budget: 10,000 limit, 7,500 spent -> 2,500 unspent.
+        self.client.post(
+            f"{reverse('budget_edit')}?month=2025-12",
+            {
+                "target_month": "2025-12",
+                "total_limit": "10000.00",
+                "alert_threshold_percent": "80",
+                f"cat_limit_{self.groceries.pk}": "4000.00",
+            },
+        )
+        ExpenseEntry.objects.create(
+            household=self.household,
+            transaction_date=date(2025, 12, 31),
+            amount=Decimal("3000.00"),
+            category=self.groceries,
+            account=self.bank,
+            payment_method=ExpenseEntry.PaymentMethod.CASH,
+            created_by=self.member,
+        )
+        ExpenseEntry.objects.create(
+            household=self.household,
+            transaction_date=date(2025, 12, 15),
+            amount=Decimal("4500.00"),
+            category=self.rent,
+            account=self.bank,
+            payment_method=ExpenseEntry.PaymentMethod.BANK_TRANSFER,
+            created_by=self.owner,
+        )
+
+        # Copy 2025-12 -> 2026-01 (rollover year boundary).
+        copy_resp = self.client.post(
+            reverse("budget_copy"), {"target_month": "2026-01"}
+        )
+        self.assertRedirects(copy_resp, f"{reverse('budget_detail')}?month=2026-01")
+
+        jan_budget = MonthlyBudget.objects.get(
+            household=self.household, year=2026, month=1
+        )
+        self.assertFalse(jan_budget.carry_forward_enabled)
+        jan_report_no_cf = get_monthly_budget_report(self.household, 2026, 1)
+        self.assertEqual(jan_report_no_cf.carry_forward_amount, Decimal("0.00"))
+        self.assertEqual(jan_report_no_cf.effective_total, Decimal("10000.00"))
+
+        # Enable carry-forward on Jan 2026 and raise limit; Dec 2025 stays unchanged.
+        self.client.post(
+            f"{reverse('budget_edit')}?month=2026-01",
+            {
+                "target_month": "2026-01",
+                "total_limit": "12000.00",
+                "alert_threshold_percent": "80",
+                "carry_forward_enabled": "on",
+                f"cat_limit_{self.groceries.pk}": "4500.00",
+                f"cat_cf_{self.groceries.pk}": "on",
+            },
+        )
+        dec_budget = MonthlyBudget.objects.get(
+            household=self.household, year=2025, month=12
+        )
+        self.assertEqual(dec_budget.total_limit, Decimal("10000.00"))
+        self.assertEqual(
+            BudgetCategoryLimit.objects.get(
+                budget=dec_budget, category=self.groceries
+            ).limit_amount,
+            Decimal("4000.00"),
+        )
+
+        jan_report_cf = get_monthly_budget_report(self.household, 2026, 1)
+        self.assertEqual(jan_report_cf.carry_forward_amount, Decimal("2500.00"))
+        self.assertEqual(jan_report_cf.effective_total, Decimal("14500.00"))
+        jan_by_cat = {r.category_id: r for r in jan_report_cf.category_rows}
+        # Groceries prior unspent: 4000 - 3000 = 1000 -> effective 4500 + 1000 = 5500.
+        self.assertEqual(
+            jan_by_cat[self.groceries.pk].effective_limit, Decimal("5500.00")
+        )
+
+        # History view includes both months.
+        hist_resp = self.client.get(reverse("budget_history"))
+        self.assertEqual(hist_resp.status_code, 200)
+        self.assertContains(hist_resp, "2026-01")
+        self.assertContains(hist_resp, "2025-12")
+
+    def test_budget_household_isolation_and_security(self):
+        MonthlyBudget.objects.create(
+            household=self.household,
+            year=2026,
+            month=6,
+            total_limit=Decimal("30000.00"),
+            created_by=self.owner,
+        )
+        self.client.force_login(self.other_owner)
+        other_view = self.client.get(f"{reverse('budget_detail')}?month=2026-06")
+        self.assertEqual(other_view.status_code, 200)
+        self.assertIsNone(other_view.context["report"].budget)
+
+        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client.force_login(self.owner)
+        self.assertEqual(csrf_client.post(reverse("budget_copy"), {}).status_code, 403)

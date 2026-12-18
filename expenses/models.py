@@ -127,3 +127,136 @@ class ExpenseEntry(models.Model):
 
     def __str__(self):
         return f"{self.amount} expense"
+
+
+class MonthlyBudget(models.Model):
+    household = models.ForeignKey(
+        "core.Household",
+        on_delete=models.PROTECT,
+        related_name="monthly_budgets",
+    )
+    year = models.PositiveSmallIntegerField()
+    month = models.PositiveSmallIntegerField()
+    total_limit = models.DecimalField(max_digits=14, decimal_places=2)
+    alert_threshold_percent = models.PositiveSmallIntegerField(default=80)
+    carry_forward_enabled = models.BooleanField(default=False)
+    notes = models.TextField(blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_monthly_budgets",
+    )
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="updated_monthly_budgets",
+        null=True,
+        blank=True,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("household", "year", "month"),
+                name="unique_monthly_budget_per_household",
+            ),
+            models.CheckConstraint(
+                condition=Q(year__gte=1900, year__lte=2200),
+                name="budget_year_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(month__gte=1, month__lte=12),
+                name="budget_month_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(total_limit__gte=0),
+                name="budget_total_limit_nonnegative",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    alert_threshold_percent__gte=1,
+                    alert_threshold_percent__lte=100,
+                ),
+                name="budget_alert_pct_valid",
+            ),
+        ]
+        ordering = ("-year", "-month")
+
+    def clean(self):
+        self.notes = (self.notes or "").strip()
+        if not (1900 <= self.year <= 2200):
+            raise ValidationError({"year": "Enter a valid year."})
+        if not (1 <= self.month <= 12):
+            raise ValidationError({"month": "Month must be between 1 and 12."})
+        if self.total_limit is None or self.total_limit < Decimal("0.00"):
+            raise ValidationError({"total_limit": "Total budget cannot be negative."})
+        if not (1 <= self.alert_threshold_percent <= 100):
+            raise ValidationError(
+                {"alert_threshold_percent": "Alert threshold must be 1–100%."}
+            )
+
+    @property
+    def month_label(self) -> str:
+        return f"{self.year:04d}-{self.month:02d}"
+
+    def __str__(self):
+        return f"{self.household_id} budget {self.month_label}"
+
+
+class BudgetCategoryLimit(models.Model):
+    household = models.ForeignKey(
+        "core.Household",
+        on_delete=models.PROTECT,
+        related_name="budget_category_limits",
+    )
+    budget = models.ForeignKey(
+        MonthlyBudget,
+        on_delete=models.PROTECT,
+        related_name="category_limits",
+    )
+    category = models.ForeignKey(
+        "finance_accounts.Category",
+        on_delete=models.PROTECT,
+        related_name="budget_limits",
+    )
+    limit_amount = models.DecimalField(max_digits=14, decimal_places=2)
+    carry_forward_enabled = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("budget", "category"),
+                name="unique_category_limit_per_budget",
+            ),
+            models.CheckConstraint(
+                condition=Q(limit_amount__gte=0),
+                name="category_limit_nonnegative",
+            ),
+        ]
+        ordering = ("category__name",)
+
+    def clean(self):
+        if self.limit_amount is None or self.limit_amount < Decimal("0.00"):
+            raise ValidationError({"limit_amount": "Limit cannot be negative."})
+        if self.category_id and self.household_id:
+            if self.category.household_id != self.household_id:
+                raise ValidationError(
+                    {"category": "Category does not belong to this household."}
+                )
+            if self.category.category_type != "EXPENSE":
+                raise ValidationError({"category": "Select an expense category."})
+        if (
+            self.budget_id
+            and self.household_id
+            and self.budget.household_id != self.household_id
+        ):
+            raise ValidationError(
+                {"budget": "Budget does not belong to this household."}
+            )
+
+    def __str__(self):
+        return f"{self.category.name}: {self.limit_amount}"
