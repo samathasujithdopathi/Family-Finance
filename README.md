@@ -1,82 +1,45 @@
 # Family Finance Vault
 
-Private household finance application built with Django and PostgreSQL.
+Private, two-member household finance Progressive Web Application built with Django and PostgreSQL (`INR`, `Asia/Kolkata`).
 
-## Local setup
+## Local Setup
 
 1. Install Python 3.12, Docker Desktop, and PowerShell.
-2. Create the environment file:
-
+2. Create `.env` from `.env.example`:
    ```powershell
    Copy-Item .env.example .env
    ```
-
-3. Replace the development password and Django secret in `.env`.
-4. Create and start PostgreSQL:
-
+3. Set local secrets in `.env` (`DJANGO_SECRET_KEY`, `POSTGRES_PASSWORD`, etc.).
+4. Start PostgreSQL:
    ```powershell
    docker compose up -d postgres
    ```
-
-   The Compose service publishes PostgreSQL on host port `5433` because port
-   `5432` may be used by another local service.
-
-5. Create a virtual environment and install dependencies:
-
+   Compose publishes PostgreSQL on `127.0.0.1:5433`.
+5. Install dependencies and apply migrations:
    ```powershell
-   py -3.12 -m venv .venv
-   .\.venv\Scripts\Activate.ps1
    python -m pip install -r requirements-dev.txt
-   ```
-
-6. Run Django checks and migrations:
-
-   ```powershell
    python manage.py check
    python manage.py migrate
    python manage.py runserver
    ```
+6. Open `http://127.0.0.1:8000/health/ready/` to confirm app and PostgreSQL health.
 
-Open `http://127.0.0.1:8000/health/`. PostgreSQL is the only supported database.
+## Household Provisioning & MFA
 
-## Household setup
-
-Initialize the first household and owner interactively:
-
+Initialize the household and first owner interactively (no default passwords, no public sign-up):
 ```powershell
 python manage.py bootstrap_household --household-name "Our Household" --username "owner"
 ```
-
-The command prompts for the password without echoing it. It refuses duplicate
-initialization and creates no default credentials.
-
-Add the second member as an existing owner:
-
+Add the second household member:
 ```powershell
 python manage.py add_household_member --household-name "Our Household" --owner-username "owner" --username "member"
 ```
+Open `http://127.0.0.1:8000/login/`. Provisioned users must change their initial password before accessing household pages and should enable TOTP two-factor authentication under **Security**.
 
-This command prompts for the member password and refuses to add a third active
-member or an unauthorized acting owner.
+## Documentation
 
-Open `http://127.0.0.1:8000/login/`. Provisioned users must change their
-initial password before reaching the dashboard. Password changes use Django's
-built-in validators and password hash format.
-
-## Household security architecture
-
-Household-owned models must have a `household` foreign key and every query must
-derive that household from the authenticated user's active membership. Future
-views and services must use `get_active_membership()` or
-`get_household_object()` and must never trust a submitted household ID. No
-membership can be created through a browser endpoint.
-
-The mandatory pattern is:
-
-```python
-membership = get_active_membership(request.user)
-objects = MyModel.objects.filter(household=membership.household)
-```
-
-Unauthenticated users, users without membership, inactive members and users
-from another household are denied.
+- [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md) — product specification and calculation rules.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Django apps, models, and documented formulas.
+- [docs/SECURITY.md](docs/SECURITY.md) — access isolation, MFA, throttling, PWA cache policy, and threat model.
+- [docs/OPERATIONS.md](docs/OPERATIONS.md) — Ubuntu VPS Docker/Caddy deployment, backups, and restore procedures.
+- [docs/TEST_REPORT.md](docs/TEST_REPORT.md) — automated test, security check, and backup restore verification results.

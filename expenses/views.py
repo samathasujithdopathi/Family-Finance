@@ -1,12 +1,14 @@
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
+from django.http import FileResponse, Http404
 from django.shortcuts import redirect, render
 from django.urls import reverse
 
 from core.access import get_household_object, household_member_required
 from core.dates import resolve_selected_month
 from core.models import HouseholdMembership
+from core.uploads import resolve_private_upload_path
 from finance_accounts.models import Category
 from finance_accounts.services import ensure_default_categories
 
@@ -79,6 +81,17 @@ def expense_detail(request, pk):
 
 
 @household_member_required
+def expense_receipt_download(request, pk):
+    entry = get_household_object(request.user, ExpenseEntry, pk=pk)
+    path = resolve_private_upload_path(entry.receipt_file_path)
+    if path is None:
+        raise Http404("Receipt not found.")
+    response = FileResponse(path.open("rb"), as_attachment=True, filename=path.name)
+    response["Cache-Control"] = "no-store, private"
+    return response
+
+
+@household_member_required
 def expense_edit(request, pk=None):
     membership = request.household_membership
     ensure_default_categories(membership.household, actor=request.user)
@@ -89,6 +102,7 @@ def expense_edit(request, pk=None):
 
     form = ExpenseEntryForm(
         request.POST or None,
+        request.FILES or None,
         instance=entry,
         membership=membership,
     )

@@ -3,8 +3,14 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#172b4d">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="Family Finance">
     <title>{% block title %}Family Finance Vault{% endblock %}</title>
     {% load static %}
+    <link rel="manifest" href="{% url 'manifest' %}">
+    <link rel="apple-touch-icon" href="{% static 'icons/apple-touch-icon.png' %}">
     <link rel="stylesheet" href="{% static 'css/app.css' %}">
 </head>
 <body>
@@ -23,6 +29,7 @@
             <a href="{% url 'investment_list' %}">Investments</a>
             <a href="{% url 'analytics' %}">Reports</a>
             <a href="{% url 'reminders' %}">Reminders</a>
+            <a href="{% url 'security_settings' %}">Security</a>
         </nav>
         {% endif %}
         {% if messages %}

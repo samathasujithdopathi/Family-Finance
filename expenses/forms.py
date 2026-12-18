@@ -6,12 +6,21 @@ from django.db.models import Q
 from django.utils import timezone
 
 from cards.models import CardStatement, CreditCard
+from core.uploads import validate_receipt_upload
 from finance_accounts.models import Category, FinancialAccount
 
 from .models import ExpenseEntry, MonthlyBudget
 
 
 class ExpenseEntryForm(forms.ModelForm):
+    receipt_upload = forms.FileField(
+        required=False,
+        help_text=(
+            "Optional private receipt (PDF, PNG, JPG, max 2 MB). "
+            "Stored outside public static paths."
+        ),
+    )
+
     class Meta:
         model = ExpenseEntry
         fields = (
@@ -113,6 +122,12 @@ class ExpenseEntryForm(forms.ModelForm):
         if account is not None and account.household_id != self.household.id:
             raise ValidationError("Selected account does not belong to your household.")
         return account
+
+    def clean_receipt_upload(self):
+        uploaded = self.cleaned_data.get("receipt_upload")
+        if uploaded is not None:
+            validate_receipt_upload(uploaded)
+        return uploaded
 
     def clean(self):
         cleaned_data = super().clean()

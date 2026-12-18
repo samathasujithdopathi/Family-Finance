@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Save recovery codes — Family Finance Vault{% endblock %}
+{% block content %}
+<section aria-labelledby="recovery-heading">
+    <h1 id="recovery-heading">Two-factor authentication enabled</h1>
+    <div class="card">
+        <p><strong>Save these single-use recovery codes offline right now.</strong> They will not be shown again.</p>
+        <ul>
+            {% for code in recovery_codes %}
+            <li><code>{{ code }}</code></li>
+            {% endfor %}
+        </ul>
+    </div>
+    <p><a href="{% url 'security_settings' %}">Continue to security settings</a></p>
+</section>
+{% endblock %}

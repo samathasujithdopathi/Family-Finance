@@ -2,6 +2,7 @@ from datetime import date
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase
 from django.urls import reverse
 
@@ -532,3 +533,72 @@ class MonthlyBudgetTests(TestCase):
         csrf_client = Client(enforce_csrf_checks=True)
         csrf_client.force_login(self.owner)
         self.assertEqual(csrf_client.post(reverse("budget_copy"), {}).status_code, 403)
+
+    def test_receipt_upload_validation_and_private_isolation(self):
+        self.client.force_login(self.owner)
+        bad_ext = SimpleUploadedFile(
+            "bad.exe", b"MZ...", content_type="application/octet-stream"
+        )
+        resp_bad_ext = self.client.post(
+            reverse("expense_add"),
+            {
+                "transaction_date": "2026-06-01",
+                "amount": "120.00",
+                "category": self.groceries.pk,
+                "payment_method": ExpenseEntry.PaymentMethod.CASH,
+                "account": self.bank.pk,
+                "receipt_upload": bad_ext,
+            },
+        )
+        self.assertEqual(resp_bad_ext.status_code, 200)
+        self.assertContains(resp_bad_ext, "Allowed receipt types")
+
+        spoofed_png = SimpleUploadedFile(
+            "fake.png", b"NOT_A_PNG_HEADER", content_type="image/png"
+        )
+        resp_spoof = self.client.post(
+            reverse("expense_add"),
+            {
+                "transaction_date": "2026-06-01",
+                "amount": "120.00",
+                "category": self.groceries.pk,
+                "payment_method": ExpenseEntry.PaymentMethod.CASH,
+                "account": self.bank.pk,
+                "receipt_upload": spoofed_png,
+            },
+        )
+        self.assertEqual(resp_spoof.status_code, 200)
+        self.assertContains(resp_spoof, "does not match")
+
+        valid_pdf = SimpleUploadedFile(
+            "bill.pdf",
+            b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\n",
+            content_type="application/pdf",
+        )
+        ok_resp = self.client.post(
+            reverse("expense_add"),
+            {
+                "transaction_date": "2026-06-01",
+                "amount": "240.00",
+                "category": self.groceries.pk,
+                "payment_method": ExpenseEntry.PaymentMethod.CASH,
+                "account": self.bank.pk,
+                "receipt_upload": valid_pdf,
+            },
+        )
+        entry = ExpenseEntry.objects.get(
+            household=self.household, amount=Decimal("240.00")
+        )
+        self.assertRedirects(ok_resp, reverse("expense_detail", args=[entry.pk]))
+        self.assertTrue(entry.receipt_file_path.endswith(".pdf"))
+
+        dl_ok = self.client.get(reverse("expense_receipt_download", args=[entry.pk]))
+        self.assertEqual(dl_ok.status_code, 200)
+        self.assertIn("no-store", dl_ok["Cache-Control"])
+
+        # Unrelated household cannot download private receipt.
+        self.client.force_login(self.other_owner)
+        dl_denied = self.client.get(
+            reverse("expense_receipt_download", args=[entry.pk])
+        )
+        self.assertEqual(dl_denied.status_code, 404)

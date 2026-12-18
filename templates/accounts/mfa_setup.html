@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Enable MFA — Family Finance Vault{% endblock %}
+{% block content %}
+<section aria-labelledby="mfa-setup-heading">
+    <h1 id="mfa-setup-heading">Enable two-factor authentication (TOTP)</h1>
+    <div class="card">
+        <p>Add this key to your authenticator app (Google Authenticator, Aegis, Ente Auth, or Apple Passwords):</p>
+        <p><strong>Secret key:</strong> <code>{{ secret }}</code></p>
+        <p class="muted">OTPAuth URI: <code>{{ otpauth_uri }}</code></p>
+    </div>
+    {% if error %}<p role="alert" class="errorlist">{{ error }}</p>{% endif %}
+    <form method="post">
+        {% csrf_token %}
+        <label for="code">Enter 6-digit confirmation code</label>
+        <input id="code" name="code" autocomplete="one-time-code" required>
+        <div class="actions-row">
+            <button type="submit">Confirm &amp; enable MFA</button>
+            <a href="{% url 'security_settings' %}">Cancel</a>
+        </div>
+    </form>
+</section>
+{% endblock %}

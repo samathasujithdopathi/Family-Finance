@@ -28,7 +28,7 @@
             <dt>Description</dt>
             <dd>{{ entry.description|default:"—" }}</dd>
             <dt>Receipt reference</dt>
-            <dd>{{ entry.receipt_reference|default:"—" }}</dd>
+            <dd>{{ entry.receipt_reference|default:"—" }}{% if entry.receipt_file_path %} · <a href="{% url 'expense_receipt_download' entry.pk %}">Download private receipt</a>{% endif %}</dd>
             <dt>Notes</dt>
             <dd>{{ entry.notes|default:"—" }}</dd>
             <dt>Recurring label</dt>

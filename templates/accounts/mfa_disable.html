@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Disable MFA — Family Finance Vault{% endblock %}
+{% block content %}
+<section aria-labelledby="mfa-disable-heading">
+    <h1 id="mfa-disable-heading">Disable two-factor authentication</h1>
+    {% if error %}<p role="alert" class="errorlist">{{ error }}</p>{% endif %}
+    <form method="post">
+        {% csrf_token %}
+        <label for="password">Confirm your password</label>
+        <input id="password" name="password" type="password" required>
+        <div class="actions-row">
+            <button type="submit">Disable MFA</button>
+            <a href="{% url 'security_settings' %}">Cancel</a>
+        </div>
+    </form>
+</section>
+{% endblock %}

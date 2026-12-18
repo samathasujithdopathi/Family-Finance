@@ -5,7 +5,8 @@ from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 from django.urls import reverse
 
-from core.models import Household, HouseholdMembership
+from core.crypto import compute_totp_code, decrypt_secret
+from core.models import AuditEvent, Household, HouseholdMembership, UserTOTPDevice
 from core.services import add_household_member, bootstrap_household
 from expenses.models import ExpenseEntry
 from finance_accounts.models import Category, FinancialAccount
@@ -310,3 +311,95 @@ class DashboardPhase3BTests(TestCase):
         self.assertEqual(other_resp.context["total_income"], Decimal("0.00"))
         self.assertEqual(other_resp.context["total_expenses"], Decimal("0.00"))
         self.assertEqual(other_resp.context["active_tracked_cash"], Decimal("0.00"))
+
+
+class SecurityMfaAndThrottlingTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        User = get_user_model()
+        cls.owner = User.objects.create_user(
+            username="sec_owner",
+            password="Strong-Password-123",
+        )
+        cls.household, cls.membership = bootstrap_household(
+            name="Security Household",
+            owner_user=cls.owner,
+        )
+        cls.membership.must_change_password = False
+        cls.membership.save(update_fields=["must_change_password"])
+
+    def test_mfa_enrollment_verification_replay_recovery_and_disable(self):
+        self.client.force_login(self.owner)
+        setup_get = self.client.get(reverse("mfa_setup"))
+        self.assertEqual(setup_get.status_code, 200)
+        self.assertIn("no-store", setup_get["Cache-Control"])
+        self.assertIn("Content-Security-Policy", setup_get)
+
+        device = UserTOTPDevice.objects.get(user=self.owner, is_confirmed=False)
+        secret = decrypt_secret(device.encrypted_secret)
+        code, _ = compute_totp_code(secret)
+
+        confirm_resp = self.client.post(reverse("mfa_setup"), {"code": code})
+        self.assertEqual(confirm_resp.status_code, 200)
+        self.assertContains(confirm_resp, "single-use recovery codes")
+        device.refresh_from_db()
+        self.assertTrue(device.is_confirmed)
+
+        # Extract one recovery code from template context.
+        recovery_code = confirm_resp.context["recovery_codes"][0]
+        self.client.logout()
+
+        # Login with password -> redirected to MFA verify before full session login.
+        login_resp = self.client.post(
+            reverse("login"),
+            {"username": "sec_owner", "password": "Strong-Password-123"},
+        )
+        self.assertRedirects(login_resp, reverse("mfa_verify"))
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+        # Replay of the exact same TOTP step must fail.
+        replay_resp = self.client.post(reverse("mfa_verify"), {"code": code})
+        self.assertEqual(replay_resp.status_code, 200)
+        self.assertContains(replay_resp, "Invalid verification")
+
+        # Recovery code works once and logs in.
+        rec_login = self.client.post(reverse("mfa_verify"), {"code": recovery_code})
+        self.assertRedirects(rec_login, reverse("dashboard"))
+
+        # Reusing same recovery code fails.
+        self.client.logout()
+        self.client.post(
+            reverse("login"),
+            {"username": "sec_owner", "password": "Strong-Password-123"},
+        )
+        reuse_resp = self.client.post(reverse("mfa_verify"), {"code": recovery_code})
+        self.assertEqual(reuse_resp.status_code, 200)
+        self.assertContains(reuse_resp, "Invalid verification")
+
+        # Disable MFA requires valid password.
+        self.client.force_login(self.owner)
+        bad_dis = self.client.post(reverse("mfa_disable"), {"password": "wrong"})
+        self.assertContains(bad_dis, "incorrect")
+        ok_dis = self.client.post(
+            reverse("mfa_disable"), {"password": "Strong-Password-123"}
+        )
+        self.assertRedirects(ok_dis, reverse("security_settings"))
+        self.assertFalse(UserTOTPDevice.objects.filter(user=self.owner).exists())
+
+    def test_login_throttling_locks_after_repeated_failures(self):
+        for _ in range(5):
+            resp = self.client.post(
+                reverse("login"),
+                {"username": "sec_owner", "password": "Wrong-Password-000"},
+            )
+            self.assertEqual(resp.status_code, 200)
+
+        locked_resp = self.client.post(
+            reverse("login"),
+            {"username": "sec_owner", "password": "Strong-Password-123"},
+        )
+        self.assertEqual(locked_resp.status_code, 429)
+        self.assertContains(
+            locked_resp, "Too many failed login attempts", status_code=429
+        )
+        self.assertTrue(AuditEvent.objects.filter(action="auth.lockout").exists())

@@ -3,7 +3,7 @@
 {% block content %}
 <section aria-labelledby="expense-form-heading">
     <h1 id="expense-form-heading">{% if entry %}Edit expense entry{% else %}Add expense entry{% endif %}</h1>
-    <form method="post">
+    <form method="post" enctype="multipart/form-data">
         {% csrf_token %}
         {{ form.as_p }}
         <div class="actions-row">

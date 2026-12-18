@@ -64,6 +64,7 @@ class ExpenseEntry(models.Model):
     description = models.CharField(max_length=200, blank=True)
     merchant = models.CharField(max_length=200, blank=True)
     receipt_reference = models.CharField(max_length=200, blank=True)
+    receipt_file_path = models.CharField(max_length=255, blank=True)
     notes = models.TextField(blank=True)
     is_recurring_label = models.BooleanField(default=False)
     created_by = models.ForeignKey(

@@ -19,3 +19,4 @@ staticfiles/
 *.dump
 *.bak
 backups/
+private_uploads/

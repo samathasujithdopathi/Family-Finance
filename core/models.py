@@ -68,3 +68,52 @@ class AuditEvent(models.Model):
     object_id = models.CharField(max_length=100, blank=True)
     metadata = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class LoginAttempt(models.Model):
+    identifier = models.CharField(max_length=150)
+    ip_address = models.CharField(max_length=45)
+    failed_count = models.PositiveIntegerField(default=0)
+    locked_until = models.DateTimeField(null=True, blank=True)
+    last_attempt_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("identifier", "ip_address"),
+                name="unique_login_attempt_id_ip",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.identifier}@{self.ip_address}"
+
+
+class UserTOTPDevice(models.Model):
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="totp_device",
+    )
+    encrypted_secret = models.CharField(max_length=512)
+    is_confirmed = models.BooleanField(default=False)
+    last_verified_step = models.BigIntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self):
+        return f"TOTP device for {self.user_id}"
+
+
+class TOTPRecoveryCode(models.Model):
+    device = models.ForeignKey(
+        UserTOTPDevice,
+        on_delete=models.CASCADE,
+        related_name="recovery_codes",
+    )
+    code_hash = models.CharField(max_length=256)
+    used_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"Recovery code {self.pk}"
