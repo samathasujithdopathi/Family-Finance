@@ -44,6 +44,31 @@
         </div>
     </div>
 
+    <div class="card" id="pwa-status-card" aria-labelledby="pwa-status-heading">
+        <div class="card-header-row">
+            <h2 id="pwa-status-heading">App &amp; offline status (PWA)</h2>
+            <span id="pwa-sw-badge" class="badge badge-info">Checking</span>
+        </div>
+        <dl>
+            <dt>Service worker</dt>
+            <dd id="pwa-sw-status">Checking registration…</dd>
+            <dt>Active shell cache</dt>
+            <dd><code id="pwa-cache-key">Checking…</code></dd>
+            <dt>Web app manifest</dt>
+            <dd id="pwa-manifest-status">Checking…</dd>
+            <dt>Offline shell protection</dt>
+            <dd id="pwa-offline-status">Checking…</dd>
+            <dt>Display mode</dt>
+            <dd id="pwa-display-mode">Checking…</dd>
+            <dt>Network status</dt>
+            <dd id="pwa-network-status">Checking…</dd>
+        </dl>
+        <div class="pwa-status-actions">
+            <button type="button" id="pwa-install-btn" class="btn-primary" hidden>Install app</button>
+            <p id="pwa-install-hint" class="muted">Requires JavaScript and HTTPS (or localhost) to inspect install readiness.</p>
+        </div>
+    </div>
+
     <h2>Recent household audit events</h2>
     {% if recent_audit %}
     <div class="table-wrap">

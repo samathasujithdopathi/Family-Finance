@@ -58,8 +58,8 @@ Automated real-browser end-to-end testing was re-executed after completing all S
 - **Django `/admin/` disabled (`HTTP 404`):** Confirmed `/admin/` returns `404` in live browser navigation.
 - **Hardened MFA Disable Screen (`mfa_disable`):** Verified [36-mfa-disable-desktop.png](gui-test-evidence/36-mfa-disable-desktop.png) rejects wrong passwords, rejects previously spent recovery codes, succeeds only with valid password + unused recovery code (or TOTP), and passes `axe-core` with `0` violations.
 - **Quarterly Dashboard Partial-Budget Display:** Verified switching dashboard period to `quarter` renders partial budget coverage transparency (`1/3 months budgeted`) cleanly without breaking layout.
-- **Executive Ledger UI & Color Grading Redesign (`DESIGN.md`):** Graded all surfaces across a unified warm-stone alabaster (`#F4F3EF` / `#FFFFFF`) and botanical pine-obsidian (`#10201C` rail, `#152923` hero KPI anchor, `#0F6B50` emerald actions, `#D4A85A` brass dark-surface accents) system with editorial serif display titles paired with tabular lining sans numerals, split two-column auth/MFA cards, CSP-safe native `<progress>` category distribution bars, and high-contrast hero numeral overrides (`/income/` contrast issue fixed). Verified all `36` refreshed screenshots (`0` layout issues across all `6` viewports, `0` `axe-core` violations across `34` audits).
-- **Content-Hashed PWA Shell Cache:** Verified `/sw.js` registers active cache `ffv-shell-5089507112d2` in Chromium with zero private routes cached.
+- **Executive Ledger UI, Mobile Optimization & PWA Diagnostics (`DESIGN.md` + Google Stitch `taste-design`):** Applied warm-stone (`#F4F3EF` / `#FFFFFF`) and botanical pine-obsidian (`#10201C` / `#152923` / `#0F6B50` / `#D4A85A`) color grading with `taste-design` sans-serif dashboard display typography, `100dvh` viewport sizing, `viewport-fit=cover` safe-area insets, `44px` mobile touch targets, `16px` non-zooming mobile inputs, compact `~64px` top header (`Menu` drawer toggle + `Log out`), zero-overlap 5-tab quick-navigation strip (`Home`, `Accounts`, `Income`, `Expenses`, `Budgets`), regenerated pine-and-brass PNG icons (`any` and `maskable` entries separated), favicon link eliminating `/favicon.ico` 404s, live **App & offline status (PWA)** diagnostics on `/security/`, and network-first `/static/` & `/offline/` caching in `/sw.js` (`ffv-shell-639d94d62278`). Verified all `36` refreshed screenshots (`0` layout issues across all `6` viewports, `0` `axe-core` violations across `34` audits).
+- **Content-Hashed PWA Shell Cache:** Verified `/sw.js` registers active cache `ffv-shell-639d94d62278` in Chromium with zero private routes cached.
 
 ---
 
@@ -83,7 +83,7 @@ Automated real-browser end-to-end testing was re-executed after completing all S
 
 ### PWA Manifest, Service Worker & Offline Fallback (`Chromium 161`)
 - `/manifest.webmanifest` (`200 OK`) and both icons (`192x192`, `512x512` PNG) loaded cleanly.
-- `/sw.js` active (`ffv-shell-5089507112d2`), caching only `/static/css/app.css`, `/static/js/app.js`, icons, and `/offline/` (`privateCacheLeak = false`).
+- `/sw.js` active (`ffv-shell-639d94d62278`), using network-first with cache fallback for `/static/css/app.css`, `/static/js/app.js`, icons, and `/offline/` (`privateCacheLeak = false`).
 - Offline mode (`setOffline(true)` -> `/dashboard/`): rendered `/offline/` (`"Connection required"`) with zero private financial data exposed.
 
 ---
@@ -108,7 +108,7 @@ All **36** unique screenshots below were generated during the verified post-reme
 
 ## 6. Post-Remediation Regression & Static Checks
 
-- `python manage.py test --noinput` -> **Passed (`88 / 88` OK, `189.841s`)** on PostgreSQL 17
+- `python manage.py test --noinput` -> **Passed (`88 / 88` OK, `194.534s`)** on PostgreSQL 17
 - `python manage.py check` -> **Passed (`0 issues`)**
 - `ruff check .` -> **Passed (`All checks passed!`)**
 - `ruff format --check .` -> **Passed (`92 files already formatted`)**

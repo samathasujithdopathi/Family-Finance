@@ -45,8 +45,10 @@ def health_ready(request):
 
 def manifest_view(request):
     manifest = {
+        "id": "/dashboard/",
         "name": "Family Finance Vault",
         "short_name": "Family Finance",
+        "description": "Private household financial ledger for two authorized members.",
         "start_url": "/dashboard/",
         "scope": "/",
         "display": "standalone",
@@ -57,20 +59,34 @@ def manifest_view(request):
                 "src": static("icons/icon-192.png"),
                 "sizes": "192x192",
                 "type": "image/png",
-                "purpose": "any maskable",
+                "purpose": "any",
+            },
+            {
+                "src": static("icons/icon-192.png"),
+                "sizes": "192x192",
+                "type": "image/png",
+                "purpose": "maskable",
             },
             {
                 "src": static("icons/icon-512.png"),
                 "sizes": "512x512",
                 "type": "image/png",
-                "purpose": "any maskable",
+                "purpose": "any",
+            },
+            {
+                "src": static("icons/icon-512.png"),
+                "sizes": "512x512",
+                "type": "image/png",
+                "purpose": "maskable",
             },
         ],
     }
-    return HttpResponse(
+    response = HttpResponse(
         json.dumps(manifest),
         content_type="application/manifest+json; charset=utf-8",
     )
+    response["Cache-Control"] = "no-cache"
+    return response
 
 
 def offline_view(request):
@@ -136,7 +152,15 @@ self.addEventListener("fetch", (event) => {{
   }}
   if (url.pathname.startsWith("/static/") || url.pathname === "/offline/") {{
     event.respondWith(
-      caches.match(req).then((cached) => cached || fetch(req))
+      fetch(req)
+        .then((res) => {{
+          if (res && res.ok) {{
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
+          }}
+          return res;
+        }})
+        .catch(() => caches.match(req))
     );
     return;
   }}
