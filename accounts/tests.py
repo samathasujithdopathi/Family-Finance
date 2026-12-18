@@ -2,11 +2,17 @@ from datetime import date
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
 from core.crypto import compute_totp_code, decrypt_secret
-from core.models import AuditEvent, Household, HouseholdMembership, UserTOTPDevice
+from core.models import (
+    AuditEvent,
+    Household,
+    HouseholdMembership,
+    LoginAttempt,
+    UserTOTPDevice,
+)
 from core.services import add_household_member, bootstrap_household
 from expenses.models import ExpenseEntry
 from finance_accounts.models import Category, FinancialAccount
@@ -345,8 +351,9 @@ class SecurityMfaAndThrottlingTests(TestCase):
         device.refresh_from_db()
         self.assertTrue(device.is_confirmed)
 
-        # Extract one recovery code from template context.
+        # Extract unused recovery codes (0 used below, 1 for disable).
         recovery_code = confirm_resp.context["recovery_codes"][0]
+        disable_recovery_code = confirm_resp.context["recovery_codes"][1]
         self.client.logout()
 
         # Login with password -> redirected to MFA verify before full session login.
@@ -376,12 +383,35 @@ class SecurityMfaAndThrottlingTests(TestCase):
         self.assertEqual(reuse_resp.status_code, 200)
         self.assertContains(reuse_resp, "Invalid verification")
 
-        # Disable MFA requires valid password.
+        # Disable MFA requires valid password AND valid TOTP or unused recovery code.
         self.client.force_login(self.owner)
-        bad_dis = self.client.post(reverse("mfa_disable"), {"password": "wrong"})
+        bad_dis = self.client.post(
+            reverse("mfa_disable"),
+            {"password": "wrong", "code": disable_recovery_code},
+        )
         self.assertContains(bad_dis, "incorrect")
+
+        missing_code_dis = self.client.post(
+            reverse("mfa_disable"),
+            {"password": "Strong-Password-123", "code": ""},
+        )
+        self.assertEqual(missing_code_dis.status_code, 200)
+        self.assertContains(missing_code_dis, "Enter a valid 6-digit")
+        self.assertTrue(
+            UserTOTPDevice.objects.filter(user=self.owner, is_confirmed=True).exists()
+        )
+
+        # Used recovery code (already spent at login) cannot disable MFA.
+        replay_dis = self.client.post(
+            reverse("mfa_disable"),
+            {"password": "Strong-Password-123", "code": recovery_code},
+        )
+        self.assertEqual(replay_dis.status_code, 200)
+        self.assertContains(replay_dis, "Enter a valid 6-digit")
+
         ok_dis = self.client.post(
-            reverse("mfa_disable"), {"password": "Strong-Password-123"}
+            reverse("mfa_disable"),
+            {"password": "Strong-Password-123", "code": disable_recovery_code},
         )
         self.assertRedirects(ok_dis, reverse("security_settings"))
         self.assertFalse(UserTOTPDevice.objects.filter(user=self.owner).exists())
@@ -403,3 +433,190 @@ class SecurityMfaAndThrottlingTests(TestCase):
             locked_resp, "Too many failed login attempts", status_code=429
         )
         self.assertTrue(AuditEvent.objects.filter(action="auth.lockout").exists())
+
+    @override_settings(ENFORCE_MANDATORY_MFA=True)
+    def test_mandatory_mfa_enforced_for_owner_and_member(self):
+        User = get_user_model()
+        member = User.objects.create_user(
+            username="sec_member",
+            password="Temp-Member-Password-123",
+        )
+        member_membership = add_household_member(
+            actor=self.owner,
+            household=self.household,
+            member_user=member,
+        )
+        self.assertTrue(member_membership.must_change_password)
+
+        # Owner without confirmed MFA logs in -> forced to mfa_setup; modules blocked.
+        owner_client = Client()
+        owner_login = owner_client.post(
+            reverse("login"),
+            {"username": "sec_owner", "password": "Strong-Password-123"},
+        )
+        self.assertRedirects(owner_login, reverse("mfa_setup"))
+        for protected in (
+            reverse("dashboard"),
+            reverse("finance_accounts"),
+            reverse("security_settings"),
+            reverse("household_detail", args=[self.household.pk]),
+        ):
+            self.assertRedirects(
+                owner_client.get(protected),
+                reverse("mfa_setup"),
+                fetch_redirect_response=False,
+            )
+
+        # Enroll owner MFA -> access to dashboard & household detail unlocks.
+        owner_client.get(reverse("mfa_setup"))
+        owner_dev = UserTOTPDevice.objects.get(user=self.owner, is_confirmed=False)
+        owner_code, _ = compute_totp_code(decrypt_secret(owner_dev.encrypted_secret))
+        confirm_owner = owner_client.post(reverse("mfa_setup"), {"code": owner_code})
+        self.assertEqual(confirm_owner.status_code, 200)
+        owner_rec = confirm_owner.context["recovery_codes"][0]
+        self.assertEqual(owner_client.get(reverse("dashboard")).status_code, 200)
+        self.assertEqual(
+            owner_client.get(
+                reverse("household_detail", args=[self.household.pk])
+            ).status_code,
+            200,
+        )
+
+        # Disabling MFA under mandatory mode redirects to mfa_setup and re-locks.
+        dis_resp = owner_client.post(
+            reverse("mfa_disable"),
+            {"password": "Strong-Password-123", "code": owner_rec},
+        )
+        self.assertRedirects(dis_resp, reverse("mfa_setup"))
+        self.assertRedirects(
+            owner_client.get(reverse("dashboard")),
+            reverse("mfa_setup"),
+            fetch_redirect_response=False,
+        )
+
+        # Member with must_change_password=True changes password first, then sets MFA.
+        mem_client = Client()
+        mem_login = mem_client.post(
+            reverse("login"),
+            {"username": "sec_member", "password": "Temp-Member-Password-123"},
+        )
+        self.assertRedirects(mem_login, reverse("password_change"))
+        # HouseholdDetailView blocks member while must_change_password=True too.
+        self.assertRedirects(
+            mem_client.get(reverse("household_detail", args=[self.household.pk])),
+            reverse("password_change"),
+            fetch_redirect_response=False,
+        )
+        pw_done = mem_client.post(
+            reverse("password_change"),
+            {
+                "old_password": "Temp-Member-Password-123",
+                "new_password1": "Member-Vault-Pass-987!",
+                "new_password2": "Member-Vault-Pass-987!",
+            },
+        )
+        self.assertRedirects(pw_done, reverse("mfa_setup"))
+        self.assertRedirects(
+            mem_client.get(reverse("dashboard")),
+            reverse("mfa_setup"),
+            fetch_redirect_response=False,
+        )
+
+        mem_client.get(reverse("mfa_setup"))
+        mem_dev = UserTOTPDevice.objects.get(user=member, is_confirmed=False)
+        mem_code, _ = compute_totp_code(decrypt_secret(mem_dev.encrypted_secret))
+        self.assertEqual(
+            mem_client.post(reverse("mfa_setup"), {"code": mem_code}).status_code, 200
+        )
+        self.assertEqual(mem_client.get(reverse("dashboard")).status_code, 200)
+
+    def test_password_change_and_mfa_disable_are_rate_limited(self):
+        LoginAttempt.objects.all().delete()
+        self.client.force_login(self.owner)
+
+        for _ in range(5):
+            resp = self.client.post(
+                reverse("password_change"),
+                {
+                    "old_password": "Wrong-Old-Password-000",
+                    "new_password1": "New-Strong-Pass-456!",
+                    "new_password2": "New-Strong-Pass-456!",
+                },
+            )
+            self.assertEqual(resp.status_code, 200)
+        locked_pw = self.client.post(
+            reverse("password_change"),
+            {
+                "old_password": "Strong-Password-123",
+                "new_password1": "New-Strong-Pass-456!",
+                "new_password2": "New-Strong-Pass-456!",
+            },
+        )
+        self.assertEqual(locked_pw.status_code, 429)
+        self.assertContains(
+            locked_pw, "Too many failed password attempts", status_code=429
+        )
+
+        # Enroll MFA and verify 5 failed mfa_disable requests trigger HTTP 429.
+        self.client.get(reverse("mfa_setup"))
+        dev = UserTOTPDevice.objects.get(user=self.owner, is_confirmed=False)
+        code, _ = compute_totp_code(decrypt_secret(dev.encrypted_secret))
+        self.client.post(reverse("mfa_setup"), {"code": code})
+
+        for _ in range(5):
+            bad_dis = self.client.post(
+                reverse("mfa_disable"),
+                {"password": "Wrong-Password", "code": "000000"},
+            )
+            self.assertEqual(bad_dis.status_code, 200)
+
+        locked_dis = self.client.post(
+            reverse("mfa_disable"),
+            {"password": "Strong-Password-123", "code": "000000"},
+        )
+        self.assertEqual(locked_dis.status_code, 429)
+        self.assertContains(
+            locked_dis, "Too many failed attempts to disable MFA", status_code=429
+        )
+
+    @override_settings(TRUST_PROXY_IP=True)
+    def test_forged_x_forwarded_for_cannot_bypass_login_throttling(self):
+        LoginAttempt.objects.all().delete()
+        spoofed_hops = ["1.1.1.1", "2.2.2.2", "3.3.3.3", "4.4.4.4", "5.5.5.5"]
+        for spoof in spoofed_hops:
+            resp = self.client.post(
+                reverse("login"),
+                {"username": "sec_owner", "password": "Wrong-Password-000"},
+                REMOTE_ADDR="172.18.0.10",
+                HTTP_X_REAL_IP="203.0.113.10",
+                HTTP_X_FORWARDED_FOR=f"{spoof}, 203.0.113.10",
+            )
+            self.assertEqual(resp.status_code, 200)
+
+        # Switching forged leftmost XFF again still locks via proxy X-Real-IP.
+        blocked = self.client.post(
+            reverse("login"),
+            {"username": "sec_owner", "password": "Strong-Password-123"},
+            REMOTE_ADDR="172.18.0.10",
+            HTTP_X_REAL_IP="203.0.113.10",
+            HTTP_X_FORWARDED_FOR="9.9.9.9, 203.0.113.10",
+        )
+        self.assertEqual(blocked.status_code, 429)
+
+        # Even without X-Real-IP, forged leftmost XFF cannot bypass rightmost hop.
+        for spoof in spoofed_hops:
+            resp = self.client.post(
+                reverse("login"),
+                {"username": "sec_owner", "password": "Wrong-Password-000"},
+                REMOTE_ADDR="172.18.0.10",
+                HTTP_X_FORWARDED_FOR=f"{spoof}, 203.0.113.99",
+            )
+            self.assertEqual(resp.status_code, 200)
+
+        blocked_rightmost = self.client.post(
+            reverse("login"),
+            {"username": "sec_owner", "password": "Strong-Password-123"},
+            REMOTE_ADDR="172.18.0.10",
+            HTTP_X_FORWARDED_FOR="99.99.99.99, 203.0.113.99",
+        )
+        self.assertEqual(blocked_rightmost.status_code, 429)

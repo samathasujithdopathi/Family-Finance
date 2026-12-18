@@ -1,5 +1,6 @@
 import secrets
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model, update_session_auth_hash
 from django.contrib.auth import login as auth_login
@@ -16,6 +17,7 @@ from django.views import View
 
 from core.access import (
     get_active_membership,
+    has_confirmed_mfa,
     household_member_required,
     require_household,
 )
@@ -79,6 +81,12 @@ class SecureLoginView(LoginView):
         auth_login(self.request, user)
         if membership.must_change_password:
             return redirect("password_change")
+        if getattr(settings, "ENFORCE_MANDATORY_MFA", False):
+            messages.info(
+                self.request,
+                "Enroll two-factor authentication to protect your household vault.",
+            )
+            return redirect("mfa_setup")
         return redirect("dashboard")
 
     def form_invalid(self, form):
@@ -87,6 +95,31 @@ class SecureLoginView(LoginView):
         record_failed_auth_attempt(identifier=username, ip_address=ip_address)
         form.add_error(None, "Unable to log in with those credentials.")
         return super().form_invalid(form)
+
+
+def _verify_mfa_code(device: UserTOTPDevice, code: str) -> tuple[bool, bool]:
+    """
+    Verify a 6-digit TOTP code (with replay protection) or single-use recovery code.
+
+    Returns (verified, used_recovery_code).
+    """
+    cleaned = (code or "").strip()
+    if not cleaned:
+        return False, False
+    secret = decrypt_secret(device.encrypted_secret)
+    matched_step = verify_totp_code(
+        secret, cleaned, last_step=device.last_verified_step
+    )
+    if matched_step is not None:
+        device.last_verified_step = matched_step
+        device.save(update_fields=["last_verified_step"])
+        return True, False
+    for rec in device.recovery_codes.filter(used_at__isnull=True):
+        if check_password(cleaned.upper(), rec.code_hash):
+            rec.used_at = timezone.now()
+            rec.save(update_fields=["used_at"])
+            return True, True
+    return False, False
 
 
 class MFAVerifyView(View):
@@ -130,23 +163,8 @@ class MFAVerifyView(View):
             return redirect("login")
 
         code = (request.POST.get("code") or "").strip()
-        secret = decrypt_secret(device.encrypted_secret)
-        matched_step = verify_totp_code(
-            secret, code, last_step=device.last_verified_step
-        )
-        verified_via_recovery = False
-        if matched_step is not None:
-            device.last_verified_step = matched_step
-            device.save(update_fields=["last_verified_step"])
-        else:
-            for rec in device.recovery_codes.filter(used_at__isnull=True):
-                if check_password(code.upper(), rec.code_hash):
-                    rec.used_at = timezone.now()
-                    rec.save(update_fields=["used_at"])
-                    verified_via_recovery = True
-                    break
-
-        if matched_step is None and not verified_via_recovery:
+        verified, verified_via_recovery = _verify_mfa_code(device, code)
+        if not verified:
             record_failed_auth_attempt(
                 identifier=throttle_id,
                 ip_address=ip_address,
@@ -189,13 +207,54 @@ class PasswordChangeView(LoginRequiredMixin, DjangoPasswordChangeView):
         get_active_membership(request.user)
         return super().dispatch(request, *args, **kwargs)
 
+    def post(self, request, *args, **kwargs):
+        ip_address = get_client_ip(request)
+        throttle_id = f"pw_change:{request.user.username}"
+        locked, _ = get_throttle_status(throttle_id, ip_address)
+        if locked:
+            form = self.get_form()
+            form.add_error(
+                None,
+                "Too many failed password attempts. Please wait before trying again.",
+            )
+            return self.render_to_response(self.get_context_data(form=form), status=429)
+        return super().post(request, *args, **kwargs)
+
+    def form_invalid(self, form):
+        if "old_password" in form.errors:
+            membership = get_active_membership(self.request.user)
+            record_failed_auth_attempt(
+                identifier=f"pw_change:{self.request.user.username}",
+                ip_address=get_client_ip(self.request),
+                household=membership.household,
+            )
+        return super().form_invalid(form)
+
     def form_valid(self, form):
+        clear_failed_auth_attempts(
+            identifier=f"pw_change:{self.request.user.username}",
+            ip_address=get_client_ip(self.request),
+        )
         response = super().form_valid(form)
         membership = get_active_membership(self.request.user)
         membership.must_change_password = False
         membership.save(update_fields=["must_change_password"])
         update_session_auth_hash(self.request, self.request.user)
+        AuditEvent.objects.create(
+            household=membership.household,
+            actor=self.request.user,
+            action="auth.password_change",
+            model_label="core.HouseholdMembership",
+            object_id=str(membership.pk),
+        )
         return response
+
+    def get_success_url(self):
+        if getattr(settings, "ENFORCE_MANDATORY_MFA", False) and not has_confirmed_mfa(
+            self.request.user
+        ):
+            return str(reverse_lazy("mfa_setup"))
+        return str(self.success_url)
 
 
 @household_member_required
@@ -220,7 +279,7 @@ def security_settings(request):
     )
 
 
-@household_member_required
+@household_member_required(require_mfa=False)
 def mfa_setup(request):
     membership = request.household_membership
     existing = UserTOTPDevice.objects.filter(
@@ -297,21 +356,65 @@ def mfa_disable(request):
 
     error = None
     if request.method == "POST":
+        ip_address = get_client_ip(request)
+        throttle_id = f"mfa_disable:{request.user.username}"
+        locked, _ = get_throttle_status(throttle_id, ip_address)
+        if locked:
+            return render(
+                request,
+                "accounts/mfa_disable.html",
+                {
+                    "error": (
+                        "Too many failed attempts to disable MFA. "
+                        "Please wait before trying again."
+                    )
+                },
+                status=429,
+            )
+
         password = request.POST.get("password") or ""
+        code = (request.POST.get("code") or "").strip()
         if not request.user.check_password(password):
+            record_failed_auth_attempt(
+                identifier=throttle_id,
+                ip_address=ip_address,
+                household=membership.household,
+            )
             error = "Password is incorrect."
         else:
-            device_pk = str(device.pk)
-            device.delete()
-            AuditEvent.objects.create(
-                household=membership.household,
-                actor=request.user,
-                action="auth.mfa_disable",
-                model_label="core.UserTOTPDevice",
-                object_id=device_pk,
-            )
-            messages.success(request, "Two-factor authentication disabled.")
-            return redirect("security_settings")
+            verified, used_recovery = _verify_mfa_code(device, code)
+            if not verified:
+                record_failed_auth_attempt(
+                    identifier=throttle_id,
+                    ip_address=ip_address,
+                    household=membership.household,
+                )
+                error = (
+                    "Enter a valid 6-digit authenticator code or unused recovery code."
+                )
+            else:
+                clear_failed_auth_attempts(
+                    identifier=throttle_id, ip_address=ip_address
+                )
+                device_pk = str(device.pk)
+                device.delete()
+                AuditEvent.objects.create(
+                    household=membership.household,
+                    actor=request.user,
+                    action="auth.mfa_disable",
+                    model_label="core.UserTOTPDevice",
+                    object_id=device_pk,
+                    metadata={"recovery_code_used": used_recovery},
+                )
+                if getattr(settings, "ENFORCE_MANDATORY_MFA", False):
+                    messages.info(
+                        request,
+                        "Two-factor authentication reset. Enroll a new authenticator "
+                        "device right away to continue accessing household records.",
+                    )
+                    return redirect("mfa_setup")
+                messages.success(request, "Two-factor authentication disabled.")
+                return redirect("security_settings")
     return render(request, "accounts/mfa_disable.html", {"error": error})
 
 
@@ -349,6 +452,17 @@ def dashboard(request):
 class HouseholdDetailView(LoginRequiredMixin, View):
     def get(self, request, household_id):
         membership = require_household(request.user, household_id)
+        if membership.must_change_password:
+            return redirect("password_change")
+        if getattr(settings, "ENFORCE_MANDATORY_MFA", False) and not has_confirmed_mfa(
+            request.user
+        ):
+            messages.info(
+                request,
+                "Two-factor authentication enrollment is required before "
+                "accessing household financial modules.",
+            )
+            return redirect("mfa_setup")
         return render(
             request,
             "accounts/household_detail.html",

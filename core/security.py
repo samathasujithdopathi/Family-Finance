@@ -1,3 +1,4 @@
+import ipaddress
 from datetime import timedelta
 
 from django.conf import settings
@@ -7,13 +8,46 @@ from django.utils import timezone
 from .models import AuditEvent, LoginAttempt
 
 
+def _parse_valid_ip(raw_value: str) -> str | None:
+    """Parse an IP literal (stripping optional :port) or return None if invalid."""
+    candidate = (raw_value or "").strip()
+    if not candidate:
+        return None
+    if candidate.startswith("[") and "]" in candidate:
+        candidate = candidate[1 : candidate.index("]")]
+    elif ":" in candidate and candidate.count(":") == 1 and "." in candidate:
+        candidate = candidate.split(":", 1)[0].strip()
+    try:
+        return str(ipaddress.ip_address(candidate))[:45]
+    except ValueError:
+        return None
+
+
 def get_client_ip(request) -> str:
-    """Extract client IP via REMOTE_ADDR (or X-Forwarded-For behind trusted proxy)."""
-    if getattr(settings, "TRUST_PROXY_IP", False):
-        xff = request.META.get("HTTP_X_FORWARDED_FOR", "")
-        if xff:
-            return xff.split(",")[0].strip()[:45]
-    return (request.META.get("REMOTE_ADDR") or "unknown")[:45]
+    """
+    Extract client IP safely without trusting client-spoofable leftmost XFF hops.
+
+    When TRUST_PROXY_IP is False, always returns REMOTE_ADDR. When True (behind
+    trusted Caddy reverse proxy), prefers proxy-overwritten X-Real-IP, else the
+    rightmost valid hop in X-Forwarded-For, falling back to REMOTE_ADDR.
+    """
+    raw_remote = (request.META.get("REMOTE_ADDR") or "").strip()
+    remote_addr = _parse_valid_ip(raw_remote) or (raw_remote or "unknown")[:45]
+    if not getattr(settings, "TRUST_PROXY_IP", False):
+        return remote_addr
+
+    x_real_ip = _parse_valid_ip(request.META.get("HTTP_X_REAL_IP", ""))
+    if x_real_ip:
+        return x_real_ip
+
+    xff = request.META.get("HTTP_X_FORWARDED_FOR", "")
+    if xff:
+        for hop in reversed(xff.split(",")):
+            parsed = _parse_valid_ip(hop)
+            if parsed:
+                return parsed
+
+    return remote_addr
 
 
 def get_throttle_status(identifier: str, ip_address: str) -> tuple[bool, int]:

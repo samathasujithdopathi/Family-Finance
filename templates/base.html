@@ -14,7 +14,7 @@
     <link rel="stylesheet" href="{% static 'css/app.css' %}">
 </head>
 <body>
-    {% if request.user.is_authenticated and not request.user.household_membership.must_change_password %}
+    {% if request.user.is_authenticated and not nav_blocked_reason %}
     <header class="site-header">
         <nav aria-label="Main navigation" class="main-nav">
             <a href="{% url 'dashboard' %}">Dashboard</a>
@@ -38,7 +38,13 @@
     </header>
     {% elif request.user.is_authenticated %}
     <header class="site-header">
-        <span class="muted">Password update required before accessing household records.</span>
+        <span class="muted">
+            {% if nav_blocked_reason == "mfa" %}
+            Two-factor authentication enrollment is required before accessing household records.
+            {% else %}
+            Password update required before accessing household records.
+            {% endif %}
+        </span>
         <form method="post" action="{% url 'logout' %}" class="nav-logout-form">
             {% csrf_token %}
             <button type="submit" class="nav-logout-btn">Log out</button>

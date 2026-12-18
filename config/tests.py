@@ -1,8 +1,11 @@
+import importlib
 import json
 
 from django.conf import settings
-from django.test import SimpleTestCase, TestCase
-from django.urls import reverse
+from django.test import SimpleTestCase, TestCase, override_settings
+from django.urls import clear_url_caches, reverse
+
+import config.urls
 
 
 class ConfigurationTests(SimpleTestCase):
@@ -56,3 +59,42 @@ class DatabaseReadinessTests(TestCase):
         resp = self.client.get(reverse("health_ready"))
         self.assertEqual(resp.status_code, 200)
         self.assertJSONEqual(resp.content, {"status": "ok", "database": "ok"})
+
+    @override_settings(
+        SECURE_SSL_REDIRECT=True,
+        SECURE_REDIRECT_EXEMPT=[r"^health(?:/ready)?/$"],
+        ALLOWED_HOSTS=["vault.test.local"],
+    )
+    def test_health_endpoints_exempt_from_ssl_redirect_and_enforce_allowed_hosts(self):
+        ok_live = self.client.get("/health/", HTTP_HOST="vault.test.local")
+        self.assertEqual(ok_live.status_code, 200)
+
+        ok_ready = self.client.get("/health/ready/", HTTP_HOST="vault.test.local")
+        self.assertEqual(ok_ready.status_code, 200)
+
+        redirected = self.client.get("/login/", HTTP_HOST="vault.test.local")
+        self.assertEqual(redirected.status_code, 301)
+
+        bad_host = self.client.get("/health/ready/", HTTP_HOST="127.0.0.1")
+        self.assertEqual(bad_host.status_code, 400)
+
+
+class AdminExposureTests(SimpleTestCase):
+    def test_django_admin_disabled_unless_debug_and_explicitly_enabled(self):
+        # Default / production settings leave Django admin completely unmounted.
+        self.assertEqual(self.client.get("/admin/").status_code, 404)
+        self.assertEqual(self.client.get("/admin/login/").status_code, 404)
+
+        try:
+            with override_settings(DEBUG=True, ENABLE_DJANGO_ADMIN=False):
+                clear_url_caches()
+                importlib.reload(config.urls)
+                self.assertEqual(self.client.get("/admin/").status_code, 404)
+
+            with override_settings(DEBUG=False, ENABLE_DJANGO_ADMIN=True):
+                clear_url_caches()
+                importlib.reload(config.urls)
+                self.assertEqual(self.client.get("/admin/").status_code, 404)
+        finally:
+            clear_url_caches()
+            importlib.reload(config.urls)

@@ -4,12 +4,15 @@
 <section aria-labelledby="mfa-disable-heading">
     <h1 id="mfa-disable-heading">Disable two-factor authentication</h1>
     {% if error %}<p role="alert" class="errorlist">{{ error }}</p>{% endif %}
+    <p class="muted">Confirm both your account password and a valid 6-digit authenticator code or unused single-use recovery code.</p>
     <form method="post">
         {% csrf_token %}
         <label for="password">Confirm your password</label>
-        <input id="password" name="password" type="password" required>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        <label for="code">Authenticator or recovery code</label>
+        <input id="code" name="code" autocomplete="one-time-code" required>
         <div class="actions-row">
-            <button type="submit">Disable MFA</button>
+            <button type="submit">{% if mandatory_mfa_enabled %}Reset &amp; re-enroll MFA{% else %}Disable MFA{% endif %}</button>
             <a href="{% url 'security_settings' %}">Cancel</a>
         </div>
     </form>

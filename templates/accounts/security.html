@@ -7,9 +7,9 @@
         <h2>Two-factor authentication (TOTP)</h2>
         {% if mfa_device %}
         <p><span class="badge">Enabled</span> · Unused recovery codes remaining: <strong>{{ unused_recovery_count }}</strong></p>
-        <p><a href="{% url 'mfa_disable' %}">Disable two-factor authentication</a></p>
+        <p><a href="{% url 'mfa_disable' %}">{% if mandatory_mfa_enabled %}Reset / re-enroll two-factor authentication{% else %}Disable two-factor authentication{% endif %}</a></p>
         {% else %}
-        <p><span class="badge badge-inactive">Not enabled</span> — Strongly recommended before storing real household financial records.</p>
+        <p><span class="badge badge-inactive">Not enabled</span> — {% if mandatory_mfa_enabled %}Required before accessing household financial records.{% else %}Strongly recommended before storing real household financial records.{% endif %}</p>
         <p><a href="{% url 'mfa_setup' %}">Enable authenticator app (TOTP)</a></p>
         {% endif %}
         <p><a href="{% url 'password_change' %}">Change password</a></p>

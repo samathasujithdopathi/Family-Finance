@@ -71,6 +71,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "core.context_processors.household_security_state",
             ],
         },
     },
@@ -131,5 +132,7 @@ FILE_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024
 LOGIN_FAILURE_LIMIT = int(os.getenv("LOGIN_FAILURE_LIMIT", "5"))
 LOGIN_LOCKOUT_SECONDS = int(os.getenv("LOGIN_LOCKOUT_SECONDS", "900"))
 TRUST_PROXY_IP = env_bool("TRUST_PROXY_IP", False)
+ENABLE_DJANGO_ADMIN = env_bool("DJANGO_ENABLE_ADMIN", False)
+ENFORCE_MANDATORY_MFA = env_bool("DJANGO_ENFORCE_MANDATORY_MFA", False)
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

@@ -17,6 +17,7 @@ Including another URLconf
 
 import json
 
+from django.conf import settings
 from django.contrib import admin
 from django.db import connection
 from django.http import HttpResponse, JsonResponse
@@ -142,7 +143,6 @@ urlpatterns = [
     path("sw.js", service_worker_view, name="service_worker"),
     path("offline/", offline_view, name="offline"),
     path("", RedirectView.as_view(pattern_name="login"), name="home"),
-    path("admin/", admin.site.urls),
     path("", include("accounts.urls")),
     path("finance/", include("finance_accounts.urls")),
     path("income/", include("income.urls")),
@@ -152,3 +152,9 @@ urlpatterns = [
     path("investments/", include("investments.urls")),
     path("reports/", include("reports.urls")),
 ]
+
+if settings.DEBUG and getattr(settings, "ENABLE_DJANGO_ADMIN", False):
+    urlpatterns += [
+        path("admin/login/", RedirectView.as_view(pattern_name="login")),
+        path("admin/", admin.site.urls),
+    ]

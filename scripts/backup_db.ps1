@@ -3,7 +3,9 @@ param(
     [string]$PostgresContainer,
     [string]$PostgresUser = "family_finance",
     [string]$PostgresDb = "family_finance",
-    [string]$BackupDir = ".\backups"
+    [string]$BackupDir = ".\backups",
+    [string]$UploadsPath = ".\private_uploads",
+    [int]$RetentionDays = 30
 )
 
 $ErrorActionPreference = "Stop"
@@ -11,18 +13,31 @@ if (-not $env:BACKUP_ENCRYPTION_PASSPHRASE) {
     throw "Set BACKUP_ENCRYPTION_PASSPHRASE environment variable before running backup."
 }
 
+$cipherScript = Join-Path $PSScriptRoot "backup_cipher.py"
 New-Item -ItemType Directory -Force -Path $BackupDir | Out-Null
 $timestamp = (Get-Date).ToUniversalTime().ToString("yyyyMMddTHHmmssZ")
-$plainDump = Join-Path $BackupDir "db_$timestamp.dump"
 $encDump = Join-Path $BackupDir "db_$timestamp.dump.enc"
+$encUploads = Join-Path $BackupDir "uploads_$timestamp.tar.enc"
 
-docker exec $PostgresContainer pg_dump -U $PostgresUser -d $PostgresDb -Fc > $plainDump
-if ($LASTEXITCODE -ne 0) { throw "pg_dump failed" }
+# Stream pg_dump directly into AES-256-GCM encryption via BACKUP_ENCRYPTION_PASSPHRASE (zero plaintext dump on disk).
+python $cipherScript encrypt-cmd --out $encDump -- docker exec $PostgresContainer pg_dump -U $PostgresUser -d $PostgresDb -Fc
+if ($LASTEXITCODE -ne 0) { throw "Encrypted database backup failed." }
 
-# Encrypt via Python AES-compatible authenticated stream in core.crypto when OpenSSL is absent.
-python -c "import pathlib, sys; from core.crypto import encrypt_secret; data = pathlib.Path(sys.argv[1]).read_bytes(); import base64; pathlib.Path(sys.argv[2]).write_text(encrypt_secret(base64.b64encode(data).decode('ascii')), encoding='ascii')" $plainDump $encDump
-Remove-Item $plainDump -Force
+python $cipherScript verify --in $encDump
+if ($LASTEXITCODE -ne 0) { throw "Encrypted database backup verification failed." }
 
-$hash = (Get-FileHash -Algorithm SHA256 $encDump).Hash.ToLower()
-"$hash  $(Split-Path -Leaf $encDump)" | Set-Content "$encDump.sha256"
-Write-Host "Encrypted backup created: $encDump"
+if (Test-Path $UploadsPath) {
+    python -c "import io, os, pathlib, sys, tarfile; sys.path.insert(0, str(pathlib.Path(sys.argv[1]).parent)); from backup_cipher import _encrypt_stream; buf = io.BytesIO(); tf = tarfile.open(fileobj=buf, mode='w'); root = pathlib.Path(sys.argv[2]); [tf.add(p, arcname=p.relative_to(root).as_posix()) for p in root.rglob('*')]; tf.close(); buf.seek(0); _encrypt_stream(buf, pathlib.Path(sys.argv[3]))" $cipherScript $UploadsPath $encUploads
+    if ($LASTEXITCODE -ne 0) { throw "Encrypted private uploads backup failed." }
+
+    python $cipherScript verify --in $encUploads
+    if ($LASTEXITCODE -ne 0) { throw "Encrypted private uploads verification failed." }
+    Write-Host "Encrypted uploads backup verified: $encUploads"
+}
+
+$cutoff = (Get-Date).AddDays(-$RetentionDays)
+Get-ChildItem -Path $BackupDir -File | Where-Object {
+    ($_.Name -like "db_*.dump.enc*" -or $_.Name -like "uploads_*.tar.enc*") -and $_.LastWriteTimeUtc -lt $cutoff.ToUniversalTime()
+} | Remove-Item -Force
+
+Write-Host "Encrypted DB backup verified: $encDump"
