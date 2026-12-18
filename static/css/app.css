@@ -1,0 +1,38 @@
+:root {
+    color-scheme: light;
+    font-family: system-ui, sans-serif;
+}
+
+body {
+    margin: 0;
+    min-height: 100vh;
+    background: #f5f7fa;
+    color: #172b4d;
+}
+
+main {
+    max-width: 48rem;
+    margin: 3rem auto;
+    padding: 2rem;
+}
+
+form div {
+    margin-bottom: 1rem;
+}
+
+label {
+    display: block;
+    margin-bottom: 0.35rem;
+}
+
+input {
+    width: 100%;
+    max-width: 24rem;
+    min-height: 2.5rem;
+    box-sizing: border-box;
+}
+
+button {
+    min-height: 2.75rem;
+    padding: 0.65rem 1rem;
+}

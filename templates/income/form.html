@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block title %}Income entry{% endblock %}
+{% block content %}
+<h1>Income entry</h1>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Save income</button></form>
+{% endblock %}

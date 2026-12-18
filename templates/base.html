@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Family Finance Vault</title>
+    {% load static %}
+    <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body>
+    <main>
+        {% if request.user.is_authenticated %}
+        <nav aria-label="Main navigation">
+            <a href="{% url 'dashboard' %}">Dashboard</a>
+            <a href="{% url 'finance_accounts' %}">Accounts</a>
+            <a href="{% url 'categories' %}">Categories</a>
+            <a href="{% url 'income_list' %}">Income</a>
+            <a href="{% url 'expense_list' %}">Expenses</a>
+        </nav>
+        {% endif %}
+        {% block content %}
+        <h1>Family Finance Vault</h1>
+        {% endblock %}
+    </main>
+    <script src="{% static 'js/app.js' %}" defer></script>
+</body>
+</html>

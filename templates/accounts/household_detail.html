@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block title %}Household{% endblock %}
+{% block content %}
+<h1>{{ household.name }}</h1>
+<p>{{ membership.get_role_display }} membership</p>
+{% endblock %}

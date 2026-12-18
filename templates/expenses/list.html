@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Expenses{% endblock %}
+{% block content %}
+<h1>Expense history</h1>
+<p><a href="{% url 'expense_add' %}">Add expense</a></p>
+<form method="get">
+    <label>Month <input type="month" name="month" value="{{ request.GET.month }}"></label>
+    <label>Start <input type="date" name="start" value="{{ request.GET.start }}"></label>
+    <label>End <input type="date" name="end" value="{{ request.GET.end }}"></label>
+    <label>Category<select name="category"><option value="">All</option>{% for category in categories %}<option value="{{ category.pk }}" {% if request.GET.category == category.pk|stringformat:"s" %}selected{% endif %}>{{ category.name }}</option>{% endfor %}</select></label>
+    <label>Account<select name="account"><option value="">All</option>{% for account in accounts %}<option value="{{ account.pk }}" {% if request.GET.account == account.pk|stringformat:"s" %}selected{% endif %}>{{ account.name }}</option>{% endfor %}</select></label>
+    <label>Creator<input name="creator" value="{{ request.GET.creator }}"></label>
+    <button type="submit">Filter</button>
+</form>
+<ul>{% for entry in expenses %}<li><a href="{% url 'expense_detail' entry.pk %}">₹{{ entry.amount }} - {{ entry.category.name }} - {{ entry.transaction_date }}</a>{% if entry.is_void %} (voided){% endif %}</li>{% empty %}<li>No expense entries</li>{% endfor %}</ul>
+{% endblock %}

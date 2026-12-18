@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Expense details{% endblock %}
+{% block content %}
+<h1>Expense details</h1>
+<p>Amount: ₹{{ entry.amount }}</p><p>Date: {{ entry.transaction_date }}</p>
+<p>Category: {{ entry.category.name }}</p><p>Account: {{ entry.account.name|default:"Not linked" }}</p>
+<p>Payment method: {{ entry.get_payment_method_display }}</p><p>Description: {{ entry.description }}</p><p>Merchant: {{ entry.merchant }}</p>
+{% if entry.is_void %}<p><strong>Voided:</strong> {{ entry.void_reason }}</p>{% else %}<p><a href="{% url 'expense_edit' entry.pk %}">Edit</a></p><form method="post" action="{% url 'expense_void' entry.pk %}" onsubmit="return confirm('Void this expense entry?');">{% csrf_token %}<label>Void reason<input name="reason" required></label><button type="submit">Void expense</button></form>{% endif %}
+{% endblock %}

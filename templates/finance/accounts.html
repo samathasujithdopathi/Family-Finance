@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}Accounts{% endblock %}
+{% block content %}
+<h1>Financial accounts</h1>
+<p><a href="{% url 'account_add' %}">Add account</a></p>
+<ul>{% for account in accounts %}<li><a href="{% url 'account_edit' account.pk %}">{{ account.name }} ({{ account.get_account_type_display }})</a></li>{% empty %}<li>No accounts</li>{% endfor %}</ul>
+{% endblock %}

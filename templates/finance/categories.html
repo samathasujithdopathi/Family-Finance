@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}Categories{% endblock %}
+{% block content %}
+<h1>Categories</h1>
+<p><a href="{% url 'category_add' %}">Add category</a></p>
+<ul>{% for category in categories %}<li><a href="{% url 'category_edit' category.pk %}">{{ category.name }} ({{ category.get_category_type_display }})</a></li>{% empty %}<li>No categories</li>{% endfor %}</ul>
+{% endblock %}
