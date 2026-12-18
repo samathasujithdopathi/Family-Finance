@@ -1,35 +1,51 @@
 {% extends "base.html" %}
 {% block title %}Sign in — Family Finance Vault{% endblock %}
 {% block content %}
-<section aria-labelledby="login-heading" class="card auth-card">
-    <div class="auth-header">
-        <span class="auth-mark" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="3" y="4" width="18" height="16" rx="3"></rect>
-                <circle cx="12" cy="12" r="3"></circle>
-                <path d="M12 9v6M9 12h6"></path>
-            </svg>
-        </span>
+<div class="auth-split">
+    <aside class="auth-aside" aria-label="About Family Finance Vault">
         <div>
-            <p class="page-eyebrow">Family Finance Vault</p>
-            <h1 id="login-heading">Sign in</h1>
+            <div class="auth-header">
+                <span class="brand-mark" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="3" y="4" width="18" height="16" rx="3"></rect>
+                        <circle cx="12" cy="12" r="3"></circle>
+                        <path d="M12 9v6M9 12h6"></path>
+                    </svg>
+                </span>
+                <div class="brand-text">
+                    <span class="brand-name">Family Finance</span>
+                    <span class="brand-sub">Household Vault</span>
+                </div>
+            </div>
+            <p class="auth-aside-eyebrow">Private Ledger</p>
+            <p class="auth-aside-title">Shared household books, kept quietly in order.</p>
+            <p class="auth-aside-copy">Cash, expenses, budgets, loans, cards, and long-horizon net worth for two authorized members.</p>
         </div>
-    </div>
-    <p class="muted">Authorized household ledger. Private records stay on your private host.</p>
-    <form method="post">
-        {% csrf_token %}
-        {{ form.non_field_errors }}
-        <div>
-            <label for="{{ form.username.id_for_label }}">Username</label>
-            {{ form.username }}
-            {{ form.username.errors }}
-        </div>
-        <div>
-            <label for="{{ form.password.id_for_label }}">Password</label>
-            {{ form.password }}
-            {{ form.password.errors }}
-        </div>
-        <button type="submit" class="auth-submit">Sign in</button>
-    </form>
-</section>
+        <ul class="auth-ledger-facts">
+            <li><span class="auth-fact-dot" aria-hidden="true"></span><span>Decimal-safe INR accounting</span></li>
+            <li><span class="auth-fact-dot" aria-hidden="true"></span><span>Two-member household isolation</span></li>
+            <li><span class="auth-fact-dot" aria-hidden="true"></span><span>No external tracking or bank linking</span></li>
+        </ul>
+    </aside>
+    <section aria-labelledby="login-heading" class="auth-panel">
+        <p class="page-eyebrow">Member Access</p>
+        <h1 id="login-heading">Sign in</h1>
+        <p class="auth-panel-intro">Enter your household credentials to open the ledger.</p>
+        <form method="post">
+            {% csrf_token %}
+            {{ form.non_field_errors }}
+            <div>
+                <label for="{{ form.username.id_for_label }}">Username</label>
+                {{ form.username }}
+                {{ form.username.errors }}
+            </div>
+            <div>
+                <label for="{{ form.password.id_for_label }}">Password</label>
+                {{ form.password }}
+                {{ form.password.errors }}
+            </div>
+            <button type="submit" class="auth-submit">Sign in</button>
+        </form>
+    </section>
+</div>
 {% endblock %}

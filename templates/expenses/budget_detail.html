@@ -33,8 +33,8 @@
         </form>
     </div>
     {% else %}
-    <div class="kpi-grid">
-        <div class="card kpi-card">
+    <div class="kpi-grid kpi-grid--hero">
+        <div class="card kpi-card kpi-card--hero">
             <span class="kpi-label">Effective budget limit</span>
             <span class="kpi-value">₹{{ report.effective_total }}</span>
             <span class="kpi-meta">Planned: ₹{{ report.planned_total }}{% if report.budget.carry_forward_enabled %} + ₹{{ report.carry_forward_amount }} carry{% endif %}</span>

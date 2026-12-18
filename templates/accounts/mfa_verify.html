@@ -1,29 +1,44 @@
 {% extends "base.html" %}
 {% block title %}Two-factor verification — Family Finance Vault{% endblock %}
 {% block content %}
-<section aria-labelledby="mfa-verify-heading" class="card auth-card">
-    <div class="auth-header">
-        <span class="auth-mark" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 2l8 4v6c0 5.25-3.4 9.74-8 11-4.6-1.26-8-5.75-8-11V6l8-4z"></path>
-                <path d="M9 12l2 2 4-4"></path>
-            </svg>
-        </span>
+<div class="auth-split">
+    <aside class="auth-aside" aria-label="Security verification info">
         <div>
-            <p class="page-eyebrow">Security Check</p>
-            <h1 id="mfa-verify-heading">Two-factor verification</h1>
+            <div class="auth-header">
+                <span class="brand-mark" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 2l8 4v6c0 5.25-3.4 9.74-8 11-4.6-1.26-8-5.75-8-11V6l8-4z"></path>
+                        <path d="M9 12l2 2 4-4"></path>
+                    </svg>
+                </span>
+                <div class="brand-text">
+                    <span class="brand-name">Family Finance</span>
+                    <span class="brand-sub">Household Vault</span>
+                </div>
+            </div>
+            <p class="auth-aside-eyebrow">Protected Session</p>
+            <p class="auth-aside-title">Confirm it is really you.</p>
+            <p class="auth-aside-copy">Two-factor verification guards balances, statements, and private receipt attachments.</p>
         </div>
-    </div>
-    <p class="muted">Enter the 6-digit code from your authenticator app or a single-use recovery code.</p>
-    {% if error %}<p role="alert" class="errorlist">{{ error }}</p>{% endif %}
-    <form method="post">
-        {% csrf_token %}
-        <div>
-            <label for="code">Verification code</label>
-            <input id="code" name="code" autocomplete="one-time-code" required>
-        </div>
-        <button type="submit" class="auth-submit">Verify &amp; sign in</button>
-    </form>
-    <p class="muted"><a href="{% url 'login' %}">Back to sign in</a></p>
-</section>
+        <ul class="auth-ledger-facts">
+            <li><span class="auth-fact-dot" aria-hidden="true"></span><span>6-digit TOTP authenticator code</span></li>
+            <li><span class="auth-fact-dot" aria-hidden="true"></span><span>Or one unused single-use recovery code</span></li>
+        </ul>
+    </aside>
+    <section aria-labelledby="mfa-verify-heading" class="auth-panel">
+        <p class="page-eyebrow">Security Check</p>
+        <h1 id="mfa-verify-heading">Two-factor verification</h1>
+        <p class="auth-panel-intro">Enter the 6-digit code from your authenticator app or a single-use recovery code.</p>
+        {% if error %}<p role="alert" class="errorlist">{{ error }}</p>{% endif %}
+        <form method="post">
+            {% csrf_token %}
+            <div>
+                <label for="code">Verification code</label>
+                <input id="code" name="code" autocomplete="one-time-code" required>
+            </div>
+            <button type="submit" class="auth-submit">Verify &amp; sign in</button>
+        </form>
+        <p class="muted"><a href="{% url 'login' %}">Back to sign in</a></p>
+    </section>
+</div>
 {% endblock %}
