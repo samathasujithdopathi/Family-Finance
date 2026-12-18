@@ -50,8 +50,8 @@ def manifest_view(request):
         "start_url": "/dashboard/",
         "scope": "/",
         "display": "standalone",
-        "background_color": "#f5f7fa",
-        "theme_color": "#172b4d",
+        "background_color": "#f5f5f7",
+        "theme_color": "#161617",
         "icons": [
             {
                 "src": static("icons/icon-192.png"),
