@@ -1,6 +1,18 @@
 {% extends "base.html" %}
-{% block title %}Category{% endblock %}
+{% block title %}{% if category %}Edit category{% else %}Add category{% endif %} — Family Finance Vault{% endblock %}
 {% block content %}
-<h1>Category</h1>
-<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Save category</button></form>
+<section aria-labelledby="category-form-heading">
+    <h1 id="category-form-heading">{% if category %}Edit category: {{ category.name }}{% else %}Add category{% endif %}</h1>
+    {% if has_transactions %}
+    <p class="muted">Historical transactions reference this category, so its category type cannot be changed. You may rename or deactivate it.</p>
+    {% endif %}
+    <form method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <div class="actions-row">
+            <button type="submit">Save category</button>
+            <a href="{% url 'categories' %}">Cancel</a>
+        </div>
+    </form>
+</section>
 {% endblock %}

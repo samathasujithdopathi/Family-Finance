@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Deactivate category — Family Finance Vault{% endblock %}
+{% block content %}
+<section aria-labelledby="deactivate-category-heading">
+    <h1 id="deactivate-category-heading">Deactivate category</h1>
+    <div class="card">
+        <p>Deactivating <strong>{{ category.name }}</strong> ({{ category.get_category_type_display }}) prevents new selections while preserving all historical entries and reports.</p>
+    </div>
+    <form method="post">
+        {% csrf_token %}
+        <div class="actions-row">
+            <button type="submit">Confirm deactivation</button>
+            <a href="{% url 'categories' %}">Cancel</a>
+        </div>
+    </form>
+</section>
+{% endblock %}

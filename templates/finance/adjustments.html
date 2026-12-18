@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}Balance adjustments — Family Finance Vault{% endblock %}
+{% block content %}
+<section aria-labelledby="adjustments-heading">
+    <h1 id="adjustments-heading">
+        {% if selected_account %}Balance adjustments: {{ selected_account.name }}{% else %}Balance adjustments{% endif %}
+    </h1>
+
+    {% if account_summary %}
+    <div class="card">
+        <dl>
+            <dt>Opening balance ({{ selected_account.opening_balance_date }})</dt>
+            <dd>₹{{ account_summary.opening_balance }}</dd>
+            <dt>Income on/after opening date</dt>
+            <dd>₹{{ account_summary.income_total }}</dd>
+            <dt>Cash/bank expenses on/after opening date</dt>
+            <dd>₹{{ account_summary.cash_bank_expense_total }}</dd>
+            <dt>Net adjustments on/after opening date</dt>
+            <dd>₹{{ account_summary.adjustment_total }}</dd>
+            <dt>Tracked/estimated balance</dt>
+            <dd><strong>₹{{ account_summary.tracked_balance }}</strong></dd>
+        </dl>
+    </div>
+    {% endif %}
+
+    {% if has_active_accounts %}
+    <div class="card">
+        <h2>Record balance adjustment</h2>
+        <p class="muted">Adjustments are immutable and logged to audit history. To correct an error, enter a new adjustment with the opposite amount.</p>
+        <form method="post">
+            {% csrf_token %}
+            {{ form.as_p }}
+            <button type="submit">Save adjustment</button>
+        </form>
+    </div>
+    {% else %}
+    <p>No active financial accounts available. <a href="{% url 'account_add' %}">Add an account</a> before recording a balance adjustment.</p>
+    {% endif %}
+
+    {% if not scoped_to_account_route and household_accounts %}
+    <form method="get" class="actions-row" aria-label="Filter adjustments by account">
+        <label for="filter-account">Filter by account</label>
+        <select id="filter-account" name="account">
+            <option value="">All accounts</option>
+            {% for account in household_accounts %}
+            <option value="{{ account.pk }}" {% if selected_account and selected_account.pk == account.pk %}selected{% endif %}>
+                {{ account.name }}{% if not account.is_active %} (Inactive){% endif %}
+            </option>
+            {% endfor %}
+        </select>
+        <button type="submit">Filter</button>
+    </form>
+    {% endif %}
+
+    <h2>Adjustment history</h2>
+    {% if adjustments %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Account</th>
+                    <th class="num">Amount</th>
+                    <th>Reason</th>
+                    <th>Recorded by</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for adj in adjustments %}
+                <tr>
+                    <td>{{ adj.adjustment_date }}</td>
+                    <td>{{ adj.account.name }}</td>
+                    <td class="num">₹{{ adj.amount }}</td>
+                    <td>{{ adj.reason }}</td>
+                    <td>{{ adj.created_by.username }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p>No balance adjustments recorded{% if selected_account %} for {{ selected_account.name }}{% endif %}.</p>
+    {% endif %}
+
+    <p><a href="{% url 'finance_accounts' %}">Back to accounts</a></p>
+</section>
+{% endblock %}

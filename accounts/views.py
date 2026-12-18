@@ -98,12 +98,12 @@ def dashboard(request):
             "total_income": total_income,
             "total_expenses": total_expenses,
             "net_cash_flow": total_income - total_expenses,
-            "income_breakdown": income.values(
-                "category__name"
-            ).annotate(total=Sum("amount")).order_by("-total"),
-            "expense_breakdown": expenses.values(
-                "category__name"
-            ).annotate(total=Sum("amount")).order_by("-total"),
+            "income_breakdown": income.values("category__name")
+            .annotate(total=Sum("amount"))
+            .order_by("-total"),
+            "expense_breakdown": expenses.values("category__name")
+            .annotate(total=Sum("amount"))
+            .order_by("-total"),
             "recent_income": income.select_related("category", "account")[:5],
             "recent_expenses": expenses.select_related("category", "account")[:5],
         },

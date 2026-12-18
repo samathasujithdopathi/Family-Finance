@@ -1,7 +1,80 @@
 {% extends "base.html" %}
-{% block title %}Categories{% endblock %}
+{% block title %}Categories — Family Finance Vault{% endblock %}
 {% block content %}
-<h1>Categories</h1>
-<p><a href="{% url 'category_add' %}">Add category</a></p>
-<ul>{% for category in categories %}<li><a href="{% url 'category_edit' category.pk %}">{{ category.name }} ({{ category.get_category_type_display }})</a></li>{% empty %}<li>No categories</li>{% endfor %}</ul>
+<section aria-labelledby="categories-heading">
+    <h1 id="categories-heading">Income &amp; expense categories</h1>
+    <div class="actions-row">
+        <a href="{% url 'category_add' %}">Add category</a>
+    </div>
+
+    <h2>Income categories</h2>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for category in income_categories %}
+                <tr>
+                    <td>{{ category.name }}</td>
+                    <td>
+                        {% if category.is_active %}
+                        <span class="badge">Active</span>
+                        {% else %}
+                        <span class="badge badge-inactive">Inactive</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <a href="{% url 'category_edit' category.pk %}">Edit</a>
+                        {% if category.is_active %}
+                        | <a href="{% url 'category_deactivate' category.pk %}">Deactivate</a>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="3">No income categories.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <h2>Expense categories</h2>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for category in expense_categories %}
+                <tr>
+                    <td>{{ category.name }}</td>
+                    <td>
+                        {% if category.is_active %}
+                        <span class="badge">Active</span>
+                        {% else %}
+                        <span class="badge badge-inactive">Inactive</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <a href="{% url 'category_edit' category.pk %}">Edit</a>
+                        {% if category.is_active %}
+                        | <a href="{% url 'category_deactivate' category.pk %}">Deactivate</a>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="3">No expense categories.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
 {% endblock %}

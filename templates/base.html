@@ -3,20 +3,28 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Family Finance Vault</title>
+    <title>{% block title %}Family Finance Vault{% endblock %}</title>
     {% load static %}
     <link rel="stylesheet" href="{% static 'css/app.css' %}">
 </head>
 <body>
     <main>
         {% if request.user.is_authenticated %}
-        <nav aria-label="Main navigation">
+        <nav aria-label="Main navigation" class="main-nav">
             <a href="{% url 'dashboard' %}">Dashboard</a>
             <a href="{% url 'finance_accounts' %}">Accounts</a>
+            <a href="{% url 'balance_adjustments' %}">Adjustments</a>
             <a href="{% url 'categories' %}">Categories</a>
             <a href="{% url 'income_list' %}">Income</a>
             <a href="{% url 'expense_list' %}">Expenses</a>
         </nav>
+        {% endif %}
+        {% if messages %}
+        <ul class="messages" role="status" aria-live="polite">
+            {% for message in messages %}
+            <li class="message {{ message.tags }}">{{ message }}</li>
+            {% endfor %}
+        </ul>
         {% endif %}
         {% block content %}
         <h1>Family Finance Vault</h1>

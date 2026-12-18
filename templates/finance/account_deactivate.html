@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Deactivate account — Family Finance Vault{% endblock %}
+{% block content %}
+<section aria-labelledby="deactivate-account-heading">
+    <h1 id="deactivate-account-heading">Deactivate account</h1>
+    <div class="card">
+        <p>Deactivating <strong>{{ account.name }}</strong> ({{ account.get_account_type_display }}) hides it from new selections while preserving all historical transactions, adjustments, and audit records.</p>
+        <p><strong>Current tracked/estimated balance:</strong> ₹{{ summary.tracked_balance }}</p>
+    </div>
+    <form method="post">
+        {% csrf_token %}
+        <div class="actions-row">
+            <button type="submit">Confirm deactivation</button>
+            <a href="{% url 'finance_accounts' %}">Cancel</a>
+        </div>
+    </form>
+</section>
+{% endblock %}

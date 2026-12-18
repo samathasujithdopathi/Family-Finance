@@ -1,7 +1,90 @@
 {% extends "base.html" %}
-{% block title %}Accounts{% endblock %}
+{% block title %}Financial accounts — Family Finance Vault{% endblock %}
 {% block content %}
-<h1>Financial accounts</h1>
-<p><a href="{% url 'account_add' %}">Add account</a></p>
-<ul>{% for account in accounts %}<li><a href="{% url 'account_edit' account.pk %}">{{ account.name }} ({{ account.get_account_type_display }})</a></li>{% empty %}<li>No accounts</li>{% endfor %}</ul>
+<section aria-labelledby="accounts-heading">
+    <h1 id="accounts-heading">Financial accounts</h1>
+
+    <div class="card">
+        <p><strong>Total tracked available cash (active accounts):</strong> ₹{{ active_tracked_cash }}</p>
+        <p class="muted">
+            Tracked/estimated balances equal opening balance + non-void income − non-void cash/bank expenses + balance adjustments on or after each account's opening balance date. Credit-card purchases do not reduce cash/bank balances until settled. These figures are tracked estimates, not live bank balances.
+        </p>
+    </div>
+
+    <div class="actions-row">
+        <a href="{% url 'account_add' %}">Add account</a>
+        <a href="{% url 'balance_adjustments' %}">Record balance adjustment</a>
+    </div>
+
+    <h2>Active accounts</h2>
+    {% if active_summaries %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Account</th>
+                    <th>Type</th>
+                    <th>Institution</th>
+                    <th>Ref</th>
+                    <th class="num">Opening balance</th>
+                    <th>Opening date</th>
+                    <th class="num">Tracked / estimated balance</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in active_summaries %}
+                <tr>
+                    <td>{{ item.account.name }}</td>
+                    <td>{{ item.account.get_account_type_display }}</td>
+                    <td>{{ item.account.institution_name|default:"—" }}</td>
+                    <td>{% if item.account.masked_reference %}•••• {{ item.account.masked_reference }}{% else %}—{% endif %}</td>
+                    <td class="num">₹{{ item.opening_balance }}</td>
+                    <td>{{ item.account.opening_balance_date }}</td>
+                    <td class="num"><strong>₹{{ item.tracked_balance }}</strong></td>
+                    <td>
+                        <a href="{% url 'account_edit' item.account.pk %}">Edit</a> |
+                        <a href="{% url 'account_adjustments' item.account.pk %}">Adjustments</a> |
+                        <a href="{% url 'account_deactivate' item.account.pk %}">Deactivate</a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p>No active financial accounts yet. Add your cash or bank accounts to begin tracking balances.</p>
+    {% endif %}
+
+    {% if inactive_summaries %}
+    <h2>Inactive accounts (historical records preserved)</h2>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Account</th>
+                    <th>Type</th>
+                    <th class="num">Opening balance</th>
+                    <th class="num">Tracked balance</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in inactive_summaries %}
+                <tr>
+                    <td>{{ item.account.name }} <span class="badge badge-inactive">Inactive</span></td>
+                    <td>{{ item.account.get_account_type_display }}</td>
+                    <td class="num">₹{{ item.opening_balance }}</td>
+                    <td class="num">₹{{ item.tracked_balance }}</td>
+                    <td>
+                        <a href="{% url 'account_edit' item.account.pk %}">Edit</a> |
+                        <a href="{% url 'account_adjustments' item.account.pk %}">History</a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</section>
 {% endblock %}
