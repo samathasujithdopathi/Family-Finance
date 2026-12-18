@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}Historical analytics — Family Finance Vault{% endblock %}
+{% block content %}
+<section aria-labelledby="analytics-heading">
+    <h1 id="analytics-heading">Historical analytics ({{ analytics.horizon_years }}-year view)</h1>
+    <div class="actions-row">
+        <a href="?horizon=5">5-year comparison</a>
+        <a href="?horizon=10">10-year comparison</a>
+        <a href="{% url 'exports_hub' %}">CSV / JSON exports</a>
+        <a href="{% url 'csv_import' %}">CSV import</a>
+    </div>
+
+    <h2>Annual comparison &amp; net worth history (Calendar years)</h2>
+    <p class="muted">Derived from dated historical transactions, dated loan snapshots/payments, and dated manual valuations. Current periods are marked partial.</p>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Year</th>
+                    <th class="num">Income</th>
+                    <th class="num">Expenses</th>
+                    <th class="num">Savings</th>
+                    <th class="num">Savings %</th>
+                    <th class="num">EMIs paid</th>
+                    <th class="num">Invested</th>
+                    <th class="num">Year-end net worth</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in analytics.annual_rows %}
+                <tr>
+                    <td>{{ row.year }}{% if row.is_partial %} <span class="badge">Partial</span>{% endif %}</td>
+                    <td class="num">₹{{ row.income }}</td>
+                    <td class="num">₹{{ row.expenses }}</td>
+                    <td class="num">₹{{ row.savings }}</td>
+                    <td class="num">{{ row.savings_percent }}%</td>
+                    <td class="num">₹{{ row.emi_paid }}</td>
+                    <td class="num">₹{{ row.investment_contributions }}</td>
+                    <td class="num"><strong>₹{{ row.net_worth }}</strong></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <h2>India Financial Year comparison (April–March)</h2>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Financial Year</th>
+                    <th>Dates</th>
+                    <th class="num">Income</th>
+                    <th class="num">Expenses</th>
+                    <th class="num">Savings</th>
+                    <th class="num">Savings %</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in analytics.fy_rows %}
+                <tr>
+                    <td>{{ row.label }}{% if row.is_partial %} <span class="badge">Partial</span>{% endif %}</td>
+                    <td>{{ row.start_date }} to {{ row.end_date }}</td>
+                    <td class="num">₹{{ row.income }}</td>
+                    <td class="num">₹{{ row.expenses }}</td>
+                    <td class="num">₹{{ row.savings }}</td>
+                    <td class="num">{{ row.savings_percent }}%</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <h2>Last 12 months trend</h2>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Month</th>
+                    <th class="num">Income</th>
+                    <th class="num">Expenses</th>
+                    <th class="num">Savings</th>
+                    <th class="num">Savings %</th>
+                    <th class="num">EMI paid</th>
+                    <th class="num">Invested</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in analytics.monthly_rows %}
+                <tr>
+                    <td>{{ row.label }}{% if row.is_partial %} <span class="badge">Partial</span>{% endif %}</td>
+                    <td class="num">₹{{ row.income }}</td>
+                    <td class="num">₹{{ row.expenses }}</td>
+                    <td class="num">₹{{ row.savings }}</td>
+                    <td class="num">{{ row.savings_percent }}%</td>
+                    <td class="num">₹{{ row.emi_paid }}</td>
+                    <td class="num">₹{{ row.investment_contributions }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <h2>12-month category spending breakdown</h2>
+    <ul>
+        {% for row in analytics.category_trends %}
+        <li>{{ row.category_name }}: ₹{{ row.total }}</li>
+        {% empty %}
+        <li>No expenses recorded in the last 12 months.</li>
+        {% endfor %}
+    </ul>
+</section>
+{% endblock %}

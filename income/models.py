@@ -27,6 +27,7 @@ class IncomeEntry(models.Model):
     description = models.CharField(max_length=200, blank=True)
     received_from = models.CharField(max_length=200, blank=True)
     notes = models.TextField(blank=True)
+    import_fingerprint = models.CharField(max_length=64, blank=True, db_index=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,

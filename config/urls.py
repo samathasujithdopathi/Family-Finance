@@ -36,4 +36,5 @@ urlpatterns = [
     path("loans/", include("loans.urls")),
     path("cards/", include("cards.urls")),
     path("investments/", include("investments.urls")),
+    path("reports/", include("reports.urls")),
 ]

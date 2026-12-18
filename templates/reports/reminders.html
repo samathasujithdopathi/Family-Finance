@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Reminders &amp; Calendar — Family Finance Vault{% endblock %}
+{% block content %}
+<section aria-labelledby="reminders-heading">
+    <h1 id="reminders-heading">Financial reminders &amp; upcoming commitments</h1>
+    <div class="actions-row">
+        {% if include_dismissed %}
+        <a href="{% url 'reminders' %}">Hide dismissed</a>
+        {% else %}
+        <a href="?show_dismissed=1">Show dismissed</a>
+        {% endif %}
+        <a href="{% url 'emi_calendar' %}">Full EMI calendar</a>
+    </div>
+    {% if reminders %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>State</th>
+                    <th>Type</th>
+                    <th>Due / Alert date</th>
+                    <th>Item</th>
+                    <th class="num">Amount</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in reminders %}
+                <tr>
+                    <td><strong>{{ item.state }}</strong></td>
+                    <td>{{ item.category }}</td>
+                    <td>{{ item.due_date }}</td>
+                    <td>
+                        {% if item.url_pk %}
+                        <a href="{% url item.url_name item.url_pk %}">{{ item.title }}</a>
+                        {% else %}
+                        <a href="{% url item.url_name %}">{{ item.title }}</a>
+                        {% endif %}
+                    </td>
+                    <td class="num">{% if item.amount is not None %}₹{{ item.amount }}{% else %}—{% endif %}</td>
+                    <td>
+                        {% if item.state == "DISMISSED" %}
+                        <form method="post" action="{% url 'reminder_restore' %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="reminder_key" value="{{ item.reminder_key }}">
+                            <button type="submit">Restore</button>
+                        </form>
+                        {% elif item.state != "PAID" %}
+                        <form method="post" action="{% url 'reminder_dismiss' %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="reminder_key" value="{{ item.reminder_key }}">
+                            <input type="hidden" name="due_date" value="{{ item.due_date|date:'Y-m-d' }}">
+                            <button type="submit">Dismiss</button>
+                        </form>
+                        {% else %}
+                        Settled
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p>No active reminders or alerts right now.</p>
+    {% endif %}
+</section>
+{% endblock %}

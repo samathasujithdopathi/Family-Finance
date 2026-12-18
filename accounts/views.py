@@ -14,9 +14,8 @@ from core.access import (
     household_member_required,
     require_household,
 )
-from core.dates import resolve_selected_month
 from core.models import HouseholdMembership
-from finance_accounts.services import get_monthly_cashflow_summary
+from reports.services import get_complete_dashboard_summary
 
 
 class SecureLoginView(LoginView):
@@ -60,14 +59,13 @@ class PasswordChangeView(LoginRequiredMixin, DjangoPasswordChangeView):
 @household_member_required
 def dashboard(request):
     membership = request.household_membership
-    year, month_number, was_invalid = resolve_selected_month(request.GET.get("month"))
-    if was_invalid:
+    summary = get_complete_dashboard_summary(membership.household, request.GET)
+    if summary["period"].get("was_invalid"):
         messages.warning(
             request,
             "Invalid month format; showing the current month instead.",
         )
 
-    summary = get_monthly_cashflow_summary(membership.household, year, month_number)
     return render(
         request,
         "accounts/dashboard.html",
@@ -75,15 +73,16 @@ def dashboard(request):
             "membership": membership,
             "household": membership.household,
             "summary": summary,
-            "selected_month": summary.selected_month,
-            "total_income": summary.total_income,
-            "total_expenses": summary.total_expenses,
-            "net_cash_flow": summary.net_cash_flow,
-            "active_tracked_cash": summary.active_tracked_cash,
-            "income_breakdown": summary.income_breakdown,
-            "expense_breakdown": summary.expense_breakdown,
-            "recent_income": summary.recent_income,
-            "recent_expenses": summary.recent_expenses,
+            "period": summary["period"],
+            "selected_month": summary["selected_month"],
+            "total_income": summary["total_income"],
+            "total_expenses": summary["total_expenses"],
+            "net_cash_flow": summary["net_cash_flow"],
+            "active_tracked_cash": summary["active_tracked_cash"],
+            "income_breakdown": summary["income_breakdown"],
+            "expense_breakdown": summary["expense_breakdown"],
+            "recent_income": summary["recent_income"],
+            "recent_expenses": summary["recent_expenses"],
         },
     )
 
