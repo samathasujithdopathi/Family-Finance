@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Import card CSV — Family Finance Vault{% endblock %}
+{% block content %}
+<section aria-labelledby="csv-heading">
+    <h1 id="csv-heading">Import credit-card purchases: {{ card.nickname }}</h1>
+    <p class="muted">Preview and validate rows before saving. Columns: <code>date,amount,category,merchant,description</code></p>
+    <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <div class="actions-row">
+            <button type="submit" name="action" value="preview">Preview &amp; validate</button>
+            {% if preview_rows %}
+            <button type="submit" name="action" value="commit">Confirm import</button>
+            {% endif %}
+            <a href="{% url 'card_detail' card.pk %}">Cancel</a>
+        </div>
+    </form>
+
+    {% if preview_rows %}
+    <h2>Preview ({{ preview_rows|length }} rows)</h2>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Row</th>
+                    <th>Date</th>
+                    <th>Category</th>
+                    <th>Merchant</th>
+                    <th class="num">Amount</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in preview_rows %}
+                <tr>
+                    <td>{{ row.row_number }}</td>
+                    <td>{{ row.transaction_date|default:"Invalid" }}</td>
+                    <td>{{ row.category.name|default:"Invalid" }}</td>
+                    <td>{{ row.merchant|default:row.description|default:"—" }}</td>
+                    <td class="num">{% if row.amount %}₹{{ row.amount }}{% else %}Invalid{% endif %}</td>
+                    <td>
+                        {% if row.errors %}
+                        <span class="errorlist">{{ row.errors|join:" " }}</span>
+                        {% elif row.is_duplicate %}
+                        Potential duplicate
+                        {% else %}
+                        Ready
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</section>
+{% endblock %}

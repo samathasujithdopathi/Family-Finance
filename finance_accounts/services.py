@@ -313,6 +313,27 @@ def _aggregate_account_movements(
                     + quantize_inr(row["total"])
                 )
 
+    if apps.is_installed("cards"):
+        CardPayment = apps.get_model("cards", "CardPayment")
+        card_pay_qs = CardPayment.objects.filter(
+            household=household,
+            is_void=False,
+            payment_date__gte=F("source_account__opening_balance_date"),
+        )
+        if account is not None:
+            card_pay_qs = card_pay_qs.filter(source_account=account)
+        if as_of_date is not None:
+            card_pay_qs = card_pay_qs.filter(payment_date__lte=as_of_date)
+        for row in card_pay_qs.values("source_account_id").annotate(
+            total=Sum("amount")
+        ):
+            if row["total"] is not None:
+                acct_id = row["source_account_id"]
+                other_outflow_by_account[acct_id] = quantize_inr(
+                    other_outflow_by_account.get(acct_id, ZERO_INR)
+                    + quantize_inr(row["total"])
+                )
+
     return (
         income_by_account,
         expense_by_account,

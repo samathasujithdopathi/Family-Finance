@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}{% if card %}Edit card{% else %}Add card{% endif %} — Family Finance Vault{% endblock %}
+{% block content %}
+<section aria-labelledby="card-form-heading">
+    <h1 id="card-form-heading">{% if card %}Edit card: {{ card.nickname }}{% else %}Add credit card{% endif %}</h1>
+    <p class="muted">Never enter full card numbers, CVVs, PINs, or online banking credentials.</p>
+    <form method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <div class="actions-row">
+            <button type="submit">Save credit card</button>
+            <a href="{% if card %}{% url 'card_detail' card.pk %}{% else %}{% url 'card_list' %}{% endif %}">Cancel</a>
+        </div>
+    </form>
+</section>
+{% endblock %}

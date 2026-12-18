@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}{% if statement %}Edit statement{% else %}Record statement{% endif %} — Family Finance Vault{% endblock %}
+{% block content %}
+<section aria-labelledby="stmt-heading">
+    <h1 id="stmt-heading">{% if statement %}Edit statement{% else %}Record statement{% endif %} for {{ card.nickname }}</h1>
+    <p class="muted">Actual statement generation and due dates are stored on the statement record and preserved across month-end cycles. Uncheck 'Is itemised' if only the total bill is entered.</p>
+    <form method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <div class="actions-row">
+            <button type="submit">Save statement</button>
+            <a href="{% url 'card_detail' card.pk %}">Cancel</a>
+        </div>
+    </form>
+</section>
+{% endblock %}

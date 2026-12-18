@@ -1,4 +1,3 @@
-import calendar
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -8,16 +7,11 @@ from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
 
+from core.dates import clamp_due_date
 from core.models import AuditEvent
 from finance_accounts.services import ZERO_INR, quantize_inr
 
 from .models import Loan, LoanBalanceSnapshot, LoanInstallment, LoanPayment
-
-
-def clamp_due_date(year: int, month: int, due_day: int) -> date:
-    """Return a valid date clamping due_day (1-31) to the month's last day."""
-    _, last_day = calendar.monthrange(year, month)
-    return date(year, month, min(due_day, last_day))
 
 
 def add_months_due_date(anchor_date: date, months_offset: int, due_day: int) -> date:

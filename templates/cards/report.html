@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Card spending report — Family Finance Vault{% endblock %}
+{% block content %}
+<section aria-labelledby="card-report-heading">
+    <h1 id="card-report-heading">Monthly credit-card spending ({{ report.selected_month }})</h1>
+    <form method="get" class="actions-row">
+        <label for="month">Month</label>
+        <input id="month" name="month" type="month" value="{{ report.selected_month }}">
+        <button type="submit">View month</button>
+    </form>
+    <div class="card">
+        <p><strong>Total itemised credit-card purchases:</strong> ₹{{ report.total_spend }}</p>
+        <p class="muted">Based on purchase transaction dates. Card bill payments are excluded to avoid double-counting.</p>
+    </div>
+    <h2>By credit card</h2>
+    <ul>{% for row in report.by_card %}<li>{{ row.card_name }}: ₹{{ row.total }}</li>{% empty %}<li>No card purchases in {{ report.selected_month }}.</li>{% endfor %}</ul>
+    <h2>By category</h2>
+    <ul>{% for row in report.by_category %}<li>{{ row.category_name }}: ₹{{ row.total }}</li>{% empty %}<li>No card categories in {{ report.selected_month }}.</li>{% endfor %}</ul>
+    {% if report.unitemised_statements %}
+    <h2>Unitemised statements generated in {{ report.selected_month }}</h2>
+    <ul>{% for stmt in report.unitemised_statements %}<li><a href="{% url 'card_detail' stmt.card_id %}">{{ stmt.card.nickname }}: ₹{{ stmt.total_amount_due }} (not itemised — categories not invented)</a></li>{% endfor %}</ul>
+    {% endif %}
+    <p><a href="{% url 'card_list' %}">Back to credit cards</a></p>
+</section>
+{% endblock %}

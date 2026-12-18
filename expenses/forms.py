@@ -5,6 +5,7 @@ from django.core.exceptions import ValidationError
 from django.db.models import Q
 from django.utils import timezone
 
+from cards.models import CardStatement, CreditCard
 from finance_accounts.models import Category, FinancialAccount
 
 from .models import ExpenseEntry, MonthlyBudget
@@ -20,6 +21,8 @@ class ExpenseEntryForm(forms.ModelForm):
             "category",
             "payment_method",
             "account",
+            "credit_card",
+            "card_statement",
             "description",
             "merchant",
             "receipt_reference",
@@ -67,6 +70,23 @@ class ExpenseEntryForm(forms.ModelForm):
         )
         self.fields["account"].required = False
 
+        card_filter = Q(status=CreditCard.Status.ACTIVE)
+        if self.instance.pk and self.instance.credit_card_id:
+            card_filter |= Q(pk=self.instance.credit_card_id)
+        self.fields["credit_card"].queryset = (
+            CreditCard.objects.filter(household=household)
+            .filter(card_filter)
+            .order_by("nickname")
+        )
+        self.fields["credit_card"].required = False
+
+        self.fields["card_statement"].queryset = (
+            CardStatement.objects.filter(household=household)
+            .select_related("card")
+            .order_by("-due_date")
+        )
+        self.fields["card_statement"].required = False
+
         if not self.instance.pk and not self.initial.get("transaction_date"):
             self.initial["transaction_date"] = timezone.localdate()
 
@@ -111,6 +131,24 @@ class ExpenseEntryForm(forms.ModelForm):
             self.add_error(
                 "account",
                 "Select the paying cash or bank account for this payment method.",
+            )
+        credit_card = cleaned_data.get("credit_card")
+        card_statement = cleaned_data.get("card_statement")
+        if payment_method != ExpenseEntry.PaymentMethod.CREDIT_CARD and (
+            credit_card is not None or card_statement is not None
+        ):
+            self.add_error(
+                "credit_card",
+                "Credit card and statement apply only to Credit card expenses.",
+            )
+        if (
+            credit_card is not None
+            and card_statement is not None
+            and card_statement.card_id != credit_card.pk
+        ):
+            self.add_error(
+                "card_statement",
+                "Selected statement does not belong to the selected credit card.",
             )
         return cleaned_data
 

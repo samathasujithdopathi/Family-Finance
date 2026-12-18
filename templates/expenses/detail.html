@@ -19,6 +19,10 @@
             <dd>{{ entry.get_payment_method_display }}</dd>
             <dt>Paying account</dt>
             <dd>{{ entry.account.name|default:"Not linked (card/other)" }}</dd>
+            {% if entry.credit_card %}
+            <dt>Credit card</dt>
+            <dd><a href="{% url 'card_detail' entry.credit_card_id %}">{{ entry.credit_card }}</a>{% if entry.card_statement %} · Statement {{ entry.card_statement.due_date }}{% endif %}</dd>
+            {% endif %}
             <dt>Merchant</dt>
             <dd>{{ entry.merchant|default:"—" }}</dd>
             <dt>Description</dt>

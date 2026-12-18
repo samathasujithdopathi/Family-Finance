@@ -46,6 +46,21 @@ class ExpenseEntry(models.Model):
         max_length=20,
         choices=PaymentMethod.choices,
     )
+    credit_card = models.ForeignKey(
+        "cards.CreditCard",
+        on_delete=models.PROTECT,
+        related_name="expenses",
+        null=True,
+        blank=True,
+    )
+    card_statement = models.ForeignKey(
+        "cards.CardStatement",
+        on_delete=models.PROTECT,
+        related_name="expenses",
+        null=True,
+        blank=True,
+    )
+    import_fingerprint = models.CharField(max_length=64, blank=True, db_index=True)
     description = models.CharField(max_length=200, blank=True)
     merchant = models.CharField(max_length=200, blank=True)
     receipt_reference = models.CharField(max_length=200, blank=True)
@@ -122,6 +137,48 @@ class ExpenseEntry(models.Model):
             raise ValidationError(
                 {"account": "Select the paying cash or bank account."}
             )
+        if self.payment_method != self.PaymentMethod.CREDIT_CARD and (
+            self.credit_card_id or self.card_statement_id
+        ):
+            raise ValidationError(
+                {
+                    "credit_card": (
+                        "Credit card or statement can only be linked when payment "
+                        "method is Credit card."
+                    )
+                }
+            )
+        if (
+            self.credit_card_id
+            and self.household_id
+            and self.credit_card.household_id != self.household_id
+        ):
+            raise ValidationError(
+                {"credit_card": "Credit card does not belong to this household."}
+            )
+        if self.card_statement_id:
+            if (
+                self.household_id
+                and self.card_statement.household_id != self.household_id
+            ):
+                raise ValidationError(
+                    {
+                        "card_statement": (
+                            "Card statement does not belong to this household."
+                        )
+                    }
+                )
+            if (
+                self.credit_card_id
+                and self.card_statement.card_id != self.credit_card_id
+            ):
+                raise ValidationError(
+                    {
+                        "card_statement": (
+                            "Statement does not belong to the selected credit card."
+                        )
+                    }
+                )
         if self.is_void and not self.void_reason:
             raise ValidationError({"void_reason": "A void reason is required."})
 

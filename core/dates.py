@@ -37,6 +37,12 @@ def month_bounds(year: int, month: int) -> tuple[date, date]:
     return date(year, month, 1), date(year, month, last_day)
 
 
+def clamp_due_date(year: int, month: int, due_day: int) -> date:
+    """Return a valid date clamping day (1-31) to the month's last day."""
+    _, last_day = calendar.monthrange(year, month)
+    return date(year, month, min(due_day, last_day))
+
+
 def resolve_selected_month(raw: str | None) -> tuple[int, int, bool]:
     """Resolve YYYY-MM or default to local Asia/Kolkata current month."""
     parsed = parse_month_param(raw)

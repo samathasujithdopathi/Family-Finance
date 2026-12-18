@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% block title %}{{ card.nickname }} — Credit cards — Family Finance Vault{% endblock %}
+{% block content %}
+<section aria-labelledby="card-detail-heading">
+    <h1 id="card-detail-heading">{{ card.nickname }} (•••• {{ card.last_four }})</h1>
+    <div class="actions-row">
+        <a href="{% url 'card_edit' card.pk %}">Edit card</a>
+        <a href="{% url 'card_statement_add' card.pk %}">Record statement</a>
+        <a href="{% url 'card_csv_import' card.pk %}">Import card CSV</a>
+        <a href="{% url 'expense_add' %}">Record card purchase</a>
+        <a href="{% url 'card_list' %}">All cards</a>
+    </div>
+
+    <div class="card">
+        <dl>
+            <dt>Issuer / Status</dt>
+            <dd>{{ card.issuer }} · {{ card.get_status_display }}</dd>
+            <dt>Cycle rules</dt>
+            <dd>Statement day {{ card.statement_day }} · Due day {{ card.due_day }}</dd>
+            <dt>Credit limit</dt>
+            <dd>{% if card.credit_limit is not None %}₹{{ card.credit_limit }}{% else %}Not set{% endif %}</dd>
+            <dt>Statement due</dt>
+            <dd>₹{{ balance.statement_due }}</dd>
+            <dt>Unbilled purchases</dt>
+            <dd>₹{{ balance.unbilled_spend }}</dd>
+            <dt>Total outstanding balance</dt>
+            <dd><strong>₹{{ balance.outstanding_balance }}</strong></dd>
+        </dl>
+    </div>
+
+    <div class="card">
+        <h2>Record card bill payment (settlement)</h2>
+        <p class="muted">Reduces your paying cash/bank account and statement due. Does not create a second expense.</p>
+        <form method="post" action="{% url 'card_record_payment' card.pk %}">
+            {% csrf_token %}
+            {{ payment_form.as_p }}
+            <button type="submit">Record card payment</button>
+        </form>
+    </div>
+
+    <h2>Statements</h2>
+    {% if statements %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Period</th>
+                    <th>Generated</th>
+                    <th>Due date</th>
+                    <th class="num">Total due</th>
+                    <th class="num">Minimum</th>
+                    <th class="num">Paid</th>
+                    <th class="num">Remaining</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for stmt in statements %}
+                <tr>
+                    <td>{{ stmt.billing_period_start }} to {{ stmt.billing_period_end }}{% if not stmt.is_itemised %} <span class="badge badge-inactive">Not itemised</span>{% endif %}</td>
+                    <td>{{ stmt.generation_date }}</td>
+                    <td>{{ stmt.due_date }}</td>
+                    <td class="num">₹{{ stmt.total_amount_due }}</td>
+                    <td class="num">{% if stmt.minimum_amount_due is not None %}₹{{ stmt.minimum_amount_due }}{% else %}—{% endif %}</td>
+                    <td class="num">₹{{ stmt.amount_paid }}</td>
+                    <td class="num"><strong>₹{{ stmt.remaining_due }}</strong></td>
+                    <td>{{ stmt.effective_status }}</td>
+                    <td><a href="{% url 'card_statement_edit' card.pk stmt.pk %}">Edit</a></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p>No statements recorded yet.</p>
+    {% endif %}
+
+    <h2>Unbilled card purchases</h2>
+    {% if unbilled_expenses %}
+    <ul>
+        {% for exp in unbilled_expenses %}
+        <li><a href="{% url 'expense_detail' exp.pk %}">{{ exp.transaction_date }} — ₹{{ exp.amount }} ({{ exp.category.name }}{% if exp.merchant %}, {{ exp.merchant }}{% endif %})</a></li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p>No unbilled purchases for this card.</p>
+    {% endif %}
+
+    <h2>Payment history</h2>
+    {% if payments %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th class="num">Amount</th>
+                    <th>Source account</th>
+                    <th>Statement</th>
+                    <th>Status / Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for pay in payments %}
+                <tr>
+                    <td>{{ pay.payment_date }}</td>
+                    <td class="num">₹{{ pay.amount }}</td>
+                    <td>{{ pay.source_account.name }}</td>
+                    <td>{% if pay.statement %}{{ pay.statement.due_date }}{% else %}Unallocated{% endif %}</td>
+                    <td>{% if pay.is_void %}Voided ({{ pay.void_reason }}){% else %}<a href="{% url 'card_payment_void' pay.pk %}">Void</a>{% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p>No card payments recorded yet.</p>
+    {% endif %}
+</section>
+{% endblock %}
