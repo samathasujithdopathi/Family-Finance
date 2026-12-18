@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}{% if investment %}Edit investment{% else %}Add investment{% endif %} — Family Finance Vault{% endblock %}
+{% block content %}
+<section aria-labelledby="inv-form-heading">
+    <h1 id="inv-form-heading">{% if investment %}Edit investment: {{ investment.name }}{% else %}Add investment account / asset{% endif %}</h1>
+    <form method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <div class="actions-row">
+            <button type="submit">Save investment</button>
+            <a href="{% if investment %}{% url 'investment_detail' investment.pk %}{% else %}{% url 'investment_list' %}{% endif %}">Cancel</a>
+        </div>
+    </form>
+</section>
+{% endblock %}

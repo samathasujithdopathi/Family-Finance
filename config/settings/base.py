@@ -44,6 +44,7 @@ INSTALLED_APPS = [
     "expenses",
     "loans",
     "cards",
+    "investments",
 ]
 
 MIDDLEWARE = [

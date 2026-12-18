@@ -334,6 +334,43 @@ def _aggregate_account_movements(
                     + quantize_inr(row["total"])
                 )
 
+    if apps.is_installed("investments"):
+        InvestmentActivity = apps.get_model("investments", "InvestmentActivity")
+        inv_base_qs = InvestmentActivity.objects.filter(
+            household=household,
+            is_void=False,
+            source_account__isnull=False,
+            activity_date__gte=F("source_account__opening_balance_date"),
+        )
+        if account is not None:
+            inv_base_qs = inv_base_qs.filter(source_account=account)
+        if as_of_date is not None:
+            inv_base_qs = inv_base_qs.filter(activity_date__lte=as_of_date)
+
+        for row in (
+            inv_base_qs.filter(activity_type__in=list(InvestmentActivity.OUTFLOW_TYPES))
+            .values("source_account_id")
+            .annotate(total=Sum("amount"))
+        ):
+            if row["total"] is not None:
+                acct_id = row["source_account_id"]
+                other_outflow_by_account[acct_id] = quantize_inr(
+                    other_outflow_by_account.get(acct_id, ZERO_INR)
+                    + quantize_inr(row["total"])
+                )
+
+        for row in (
+            inv_base_qs.filter(activity_type__in=list(InvestmentActivity.INFLOW_TYPES))
+            .values("source_account_id")
+            .annotate(total=Sum("amount"))
+        ):
+            if row["total"] is not None:
+                acct_id = row["source_account_id"]
+                other_inflow_by_account[acct_id] = quantize_inr(
+                    other_inflow_by_account.get(acct_id, ZERO_INR)
+                    + quantize_inr(row["total"])
+                )
+
     return (
         income_by_account,
         expense_by_account,

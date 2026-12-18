@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}Investments — Family Finance Vault{% endblock %}
+{% block content %}
+<section aria-labelledby="investments-heading">
+    <h1 id="investments-heading">Investments &amp; valuations</h1>
+
+    <div class="card">
+        <dl>
+            <dt>Total contributions / purchases</dt>
+            <dd>₹{{ portfolio.total_contributions }}</dd>
+            <dt>Total withdrawals</dt>
+            <dd>₹{{ portfolio.total_withdrawals }}</dd>
+            <dt>Net invested contributions</dt>
+            <dd>₹{{ portfolio.net_contributions }}</dd>
+            <dt>Dividends / interest recorded</dt>
+            <dd>₹{{ portfolio.total_dividends_interest }}</dd>
+            <dt>Realised gain/loss (recorded)</dt>
+            <dd>₹{{ portfolio.total_realised_gain_loss }}</dd>
+            <dt>Latest manually entered valuation ({{ portfolio.valued_count }} valued, {{ portfolio.unvalued_count }} unvalued)</dt>
+            <dd><strong>{% if portfolio.valued_count %}₹{{ portfolio.total_entered_valuation }}{% else %}No manual valuations entered yet{% endif %}</strong></dd>
+            <dt>Simple unrealised gain/loss (valued accounts)</dt>
+            <dd>{% if portfolio.total_unrealised_gain_loss is not None %}₹{{ portfolio.total_unrealised_gain_loss }}{% else %}—{% endif %}</dd>
+        </dl>
+        <p class="muted">
+            All valuations are manually entered from your statements (no live market prices). Unrealised gain/loss is simply latest entered valuation minus net contributions, and is not an annualised or time-weighted return. Investment contributions are not counted as ordinary consumption expenses.
+        </p>
+    </div>
+
+    <div class="actions-row">
+        <a href="{% url 'investment_add' %}">Add investment</a>
+    </div>
+
+    <h2>Holdings</h2>
+    {% if portfolio.summaries %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Investment</th>
+                    <th>Type</th>
+                    <th>Owner</th>
+                    <th class="num">Contributions</th>
+                    <th class="num">Withdrawals</th>
+                    <th class="num">Net cost</th>
+                    <th class="num">Latest manual valuation</th>
+                    <th class="num">Unrealised gain/loss</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in portfolio.summaries %}
+                <tr>
+                    <td><a href="{% url 'investment_detail' item.investment.pk %}">{{ item.investment.name }}</a>{% if item.investment.is_sip %} <span class="badge">SIP</span>{% endif %}{% if not item.investment.is_active %} <span class="badge badge-inactive">Inactive</span>{% endif %}</td>
+                    <td>{{ item.investment.get_asset_type_display }}</td>
+                    <td>{{ item.investment.owner_member.username|default:"Shared" }}</td>
+                    <td class="num">₹{{ item.contributions }}</td>
+                    <td class="num">₹{{ item.withdrawals }}</td>
+                    <td class="num">₹{{ item.net_contributions }}</td>
+                    <td class="num">{% if item.latest_valuation %}₹{{ item.latest_valuation.market_value }} <small class="muted">({{ item.latest_valuation.valuation_date }})</small>{% else %}Not entered{% endif %}</td>
+                    <td class="num">{% if item.unrealised_gain_loss is not None %}₹{{ item.unrealised_gain_loss }}{% else %}—{% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p>No investments added yet.</p>
+    {% endif %}
+
+    {% if portfolio.asset_allocation %}
+    <h2>Asset allocation (manual valuations where entered, else net contributions)</h2>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Asset type</th>
+                    <th class="num">Net contributions</th>
+                    <th class="num">Entered valuation</th>
+                    <th class="num">Allocation share</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in portfolio.asset_allocation %}
+                <tr>
+                    <td>{{ row.asset_type }}</td>
+                    <td class="num">₹{{ row.net_contributions }}</td>
+                    <td class="num">₹{{ row.latest_valuation }}</td>
+                    <td class="num">{{ row.share_percent }}%</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+
+    {% if portfolio.annual_contributions %}
+    <h2>Annual contributions</h2>
+    <ul>
+        {% for row in portfolio.annual_contributions %}
+        <li>{{ row.year }}: ₹{{ row.total }}</li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+</section>
+{% endblock %}

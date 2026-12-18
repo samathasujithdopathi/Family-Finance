@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}{{ investment.name }} — Investments — Family Finance Vault{% endblock %}
+{% block content %}
+<section aria-labelledby="inv-detail-heading">
+    <h1 id="inv-detail-heading">{{ investment.name }}</h1>
+    <div class="actions-row">
+        <a href="{% url 'investment_edit' investment.pk %}">Edit investment</a>
+        <a href="{% url 'investment_list' %}">All investments</a>
+    </div>
+
+    <div class="card">
+        <dl>
+            <dt>Asset type / Provider</dt>
+            <dd>{{ investment.get_asset_type_display }} · {{ investment.provider_name|default:"—" }}</dd>
+            <dt>Owner / Reference</dt>
+            <dd>{{ investment.owner_member.username|default:"Shared" }} · {{ investment.account_reference|default:"—" }}</dd>
+            {% if investment.is_sip %}
+            <dt>SIP plan</dt>
+            <dd>₹{{ investment.sip_amount|default:"—" }} on day {{ investment.sip_day|default:"—" }}</dd>
+            {% endif %}
+            <dt>Contributions / Withdrawals / Net</dt>
+            <dd>₹{{ summary.contributions }} / ₹{{ summary.withdrawals }} / ₹{{ summary.net_contributions }}</dd>
+            <dt>Dividends / Interest / Fees</dt>
+            <dd>₹{{ summary.dividends_interest }} / ₹{{ summary.fees }}</dd>
+            <dt>Realised gain/loss</dt>
+            <dd>₹{{ summary.realised_gain_loss }}</dd>
+            <dt>Latest manual valuation</dt>
+            <dd>{% if summary.latest_valuation %}<strong>₹{{ summary.latest_valuation.market_value }}</strong> on {{ summary.latest_valuation.valuation_date }} ({{ summary.latest_valuation.source_note }}){% else %}Not entered yet{% endif %}</dd>
+            <dt>Simple unrealised gain/loss</dt>
+            <dd>{% if summary.unrealised_gain_loss is not None %}₹{{ summary.unrealised_gain_loss }} <small class="muted">(manual valuation minus net contributions; not time-weighted/annualised)</small>{% else %}—{% endif %}</dd>
+        </dl>
+    </div>
+
+    <div class="card">
+        <h2>Record investment transaction</h2>
+        <p class="muted">Contributions and purchases linked to a source account reduce tracked cash; withdrawals and payouts increase tracked cash.</p>
+        <form method="post" action="{% url 'investment_record_activity' investment.pk %}">
+            {% csrf_token %}
+            {{ activity_form.as_p }}
+            <button type="submit">Save transaction</button>
+        </form>
+    </div>
+
+    <div class="card">
+        <h2>Record manual valuation snapshot</h2>
+        <p class="muted">Enter observed value from your broker/AMC/bank statement. No live market prices are fetched or assumed.</p>
+        <form method="post" action="{% url 'investment_record_valuation' investment.pk %}">
+            {% csrf_token %}
+            {{ valuation_form.as_p }}
+            <button type="submit">Save manual valuation</button>
+        </form>
+    </div>
+
+    <h2>Transaction history</h2>
+    {% if activities %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Type</th>
+                    <th class="num">Amount</th>
+                    <th class="num">Units</th>
+                    <th>Source account</th>
+                    <th>Status / Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for act in activities %}
+                <tr>
+                    <td>{{ act.activity_date }}</td>
+                    <td>{{ act.get_activity_type_display }}</td>
+                    <td class="num">₹{{ act.amount }}</td>
+                    <td class="num">{{ act.units|default:"—" }}</td>
+                    <td>{{ act.source_account.name|default:"—" }}</td>
+                    <td>{% if act.is_void %}Voided ({{ act.void_reason }}){% else %}<a href="{% url 'investment_activity_void' act.pk %}">Void</a>{% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p>No transactions recorded yet.</p>
+    {% endif %}
+
+    <h2>Manual valuation history</h2>
+    {% if valuations %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th class="num">Market value</th>
+                    <th class="num">Units</th>
+                    <th>Source note</th>
+                    <th>Recorded by</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for val in valuations %}
+                <tr>
+                    <td>{{ val.valuation_date }}</td>
+                    <td class="num">₹{{ val.market_value }}</td>
+                    <td class="num">{{ val.units|default:"—" }}</td>
+                    <td>{{ val.source_note }}</td>
+                    <td>{{ val.created_by.username }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p>No valuation snapshots recorded yet.</p>
+    {% endif %}
+</section>
+{% endblock %}
