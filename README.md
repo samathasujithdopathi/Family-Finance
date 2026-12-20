@@ -43,3 +43,7 @@ Open `http://127.0.0.1:8000/login/`. Provisioned users must change their initial
 - [docs/SECURITY.md](docs/SECURITY.md) — access isolation, MFA, throttling, PWA cache policy, and threat model.
 - [docs/OPERATIONS.md](docs/OPERATIONS.md) — Ubuntu VPS Docker/Caddy deployment, backups, and restore procedures.
 - [docs/TEST_REPORT.md](docs/TEST_REPORT.md) — automated test, security check, and backup restore verification results.
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
